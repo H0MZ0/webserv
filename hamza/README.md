@@ -1,841 +1,1055 @@
-# Plan: Complete CGI + Bonus Implementation Guide
+# webserv — Complete Learning Guide
 
-You're implementing CGI execution and all bonus features (AutoIndex, Sessions, Multi-CGI, Custom Errors, Redirects, Enhanced Uploads). This guide provides prototypes, implementation strategies, and technical explanations. Your teammates build the core HTTP server; you build on top of their foundation.
-
----
-
-## **PART 1: CGI IMPLEMENTATION (MANDATORY)**
-
-### **Step 1.1: CGI Class Header ([include/CGI.hpp](include/CGI.hpp))**
-
-**What you need:**
-```cpp
-class CGI {
-private:
-    std::map<std::string, std::string> _envVars;      // CGI environment variables
-    std::string _scriptPath;                           // Full path to CGI script
-    std::string _interpreterPath;                      // Path to interpreter (/usr/bin/python3)
-    std::string _body;                                 // POST data to send to CGI
-    int _inputPipe[2];                                 // Pipe for stdin
-    int _outputPipe[2];                                // Pipe for stdout  
-    int _errorPipe[2];                                 // Pipe for stderr
-    pid_t _pid;                                        // Child process ID
-    int _exitStatus;                                   // CGI script exit code
-    int _timeout;                                      // Timeout in seconds (default 30)
-    std::string _rawOutput;                            // Full CGI output (headers + body)
-    
-public:
-    // Orthodox Canonical Form (C++98 requirement)
-    CGI();
-    CGI(const CGI& other);
-    CGI& operator=(const CGI& other);
-    ~CGI();
-    
-    // Configuration
-    void setScriptPath(const std::string& path);
-    void setInterpreter(const std::string& interpreter);
-    void setRequestBody(const std::string& body);
-    void setTimeout(int seconds);
-    
-    // Environment building (from Request object)
-    void buildEnvironment(const Request& req, const Server& srv, const Location& loc);
-    void addEnvVar(const std::string& key, const std::string& value);
-    
-    // Execution
-    bool execute();                                     // Main execution function
-    
-    // Output retrieval
-    std::string getOutput() const;                      // Parsed body only
-    std::string getRawOutput() const;                   // Full output with headers
-    std::map<std::string, std::string> getHeaders();    // Parsed CGI headers
-    int getExitStatus() const;
-    
-private:
-    // Internal helpers
-    void _setupPipes();                                 // Create pipes
-    void _closePipes();                                 // Close all pipes
-    void _executeChild();                               // Child process logic
-    void _executeParent();                              // Parent process logic
-    char** _envToArray();                               // Convert map to char** for execve
-    void _freeEnvArray(char** env);                     // Free allocated memory
-    std::string _readFromPipe(int fd, int timeoutSec);  // Non-blocking read with timeout
-    void _parseOutput();                                // Separate headers from body
-};
-```
-
-**Why this design:**
-- **Environment map**: CGI/1.1 requires ~20 meta-variables, map is clean storage
-- **Three pipes**: stdin (send POST data), stdout (get response), stderr (log errors)
-- **PID tracking**: Need to wait on child, kill on timeout, prevent zombies
-- **Raw output storage**: CGI sends headers then body, need to parse them
-- **Timeout**: Prevent infinite-running scripts from blocking server
+> A non-blocking HTTP/1.1 server written in C++98.  
+> This document explains every concept, every file, and every design decision.
 
 ---
 
-### **Step 1.2: Environment Variable Builder**
+## Table of Contents
 
-**Function:** `void buildEnvironment(const Request& req, const Server& srv, const Location& loc)`
-
-**How to implement:**
-1. Extract data from Request object (method, URI, headers, query string)
-2. Build each CGI meta-variable according to RFC 3875
-3. Add to `_envVars` map
-
-**Required variables (WHY each is needed):**
-
-```cpp
-// MANDATORY variables:
-GATEWAY_INTERFACE = "CGI/1.1"           // CGI version (spec requirement)
-REQUEST_METHOD = "GET" or "POST"         // How client made request
-SCRIPT_NAME = "/cgi-bin/script.py"       // Virtual path to script
-QUERY_STRING = "name=value&id=123"       // Everything after ? in URL
-SERVER_NAME = "localhost"                // Server hostname
-SERVER_PORT = "8080"                     // Server port
-SERVER_PROTOCOL = "HTTP/1.1"             // HTTP version
-CONTENT_TYPE = "application/x-www-form-urlencoded"  // POST body type
-CONTENT_LENGTH = "42"                    // POST body size in bytes
-
-// PATH_INFO handling (complex but important):
-// If URL is /cgi-bin/script.py/extra/path/info
-// SCRIPT_NAME = /cgi-bin/script.py
-// PATH_INFO = /extra/path/info
-// PATH_TRANSLATED = /full/filesystem/path/extra/path/info
-
-// HTTP headers -> CGI variables:
-// All HTTP headers become HTTP_* variables
-// "Content-Type: text/html" -> already in CONTENT_TYPE
-// "User-Agent: Mozilla" -> HTTP_USER_AGENT="Mozilla"
-// "Cookie: session=abc" -> HTTP_COOKIE="session=abc"
-// Convert header names: lowercase -> uppercase, dash -> underscore
-
-// Network info:
-REMOTE_ADDR = "127.0.0.1"                // Client IP
-REMOTE_HOST = "localhost"                // Client hostname (optional, can equal REMOTE_ADDR)
-SERVER_SOFTWARE = "webserv/1.0"          // Your server name
-```
-
-**Algorithm for PATH_INFO:**
-```
-1. Parse request URI: /cgi-bin/test.py/extra/path?query=1
-2. Find script location: /cgi-bin/ (from Location config)
-3. Extract script name: test.py
-4. Everything between script and ? is PATH_INFO: /extra/path
-5. Translate PATH_INFO to filesystem path using document root
-```
-
-**Why PATH_INFO matters:** Allows RESTful URLs like `/api.cgi/users/123`
+1. [Project Overview](#1-project-overview)
+2. [Global Architecture — The Big Picture](#2-global-architecture--the-big-picture)
+3. [Folder & File Responsibilities](#3-folder--file-responsibilities)
+4. [Class-by-Class Explanation](#4-class-by-class-explanation)
+5. [Function-Level Breakdown](#5-function-level-breakdown)
+6. [CGI Deep Explanation](#6-cgi-deep-explanation)
+7. [Bonus Features](#7-bonus-features)
+8. [Core Concepts You Must Understand](#8-core-concepts-you-must-understand)
+9. [Mental Model](#9-mental-model)
+10. [How to Debug This Server](#10-how-to-debug-this-server)
 
 ---
 
-### **Step 1.3: Process Execution**
+## 1. Project Overview
 
-**Function:** `bool execute()`
+### What this server does
 
-**Algorithm (step-by-step):**
+This project is a **from-scratch HTTP/1.1 web server** written in C++98.  
+It accepts TCP connections from browsers and HTTP clients, parses their requests, and sends back responses — just like nginx or Apache does, but built entirely by hand.
 
-```
-1. SETUP PHASE:
-   - Create 3 pipes: _inputPipe, _outputPipe, _errorPipe
-   - Each pipe() creates 2 fds: [0] = read, [1] = write
-   - Set non-blocking mode on parent pipes: fcntl(fd, F_SETFL, O_NONBLOCK)
-   
-2. FORK:
-   - pid = fork()
-   - Returns 0 in child, child PID in parent, -1 on error
-   
-3. CHILD PROCESS (if pid == 0):
-   - Close parent-side pipe ends
-   - Redirect pipes to standard streams:
-     * dup2(_inputPipe[0], STDIN_FILENO)   // stdin reads from pipe
-     * dup2(_outputPipe[1], STDOUT_FILENO) // stdout writes to pipe
-     * dup2(_errorPipe[1], STDERR_FILENO)  // stderr writes to pipe
-   - Close original pipe fds (already duplicated)
-   - Convert _envVars map to char** array
-   - Build argv: {interpreter_path, script_path, NULL}
-   - execve(interpreter_path, argv, env_array)
-   - If execve returns, it failed -> exit(1)
-   
-4. PARENT PROCESS (if pid > 0):
-   - Close child-side pipe ends
-   - Write request body to _inputPipe[1] (for POST requests)
-   - Close write end when done (signals EOF to child)
-   - Read from _outputPipe[0] with timeout
-   - Read from _errorPipe[0] (log any errors)
-   - Wait for child: waitpid(pid, &status, WNOHANG) in loop
-   - If timeout exceeded, kill(pid, SIGKILL) and clean up
-   - Store exit status
-   
-5. CLEANUP:
-   - Close all remaining pipe fds
-   - Free allocated memory (env array)
-   - Parse output to separate headers from body
-```
+It handles:
+- Serving static files (HTML, CSS, JS, images, PDFs)
+- Executing dynamic scripts via CGI (Python, PHP, Perl, Bash)
+- Directory listings (AutoIndex)
+- File uploads (multipart/form-data)
+- HTTP redirects
+- Custom error pages
+- Cookie-based session management
 
-**Why this approach:**
-- **fork()**: Unix way to create new process, isolates CGI from server
-- **dup2()**: Redirects stdout/stdin so CGI script reads/writes through pipes
-- **execve()**: Replaces child process with CGI interpreter, doesn't return on success
-- **Non-blocking pipes**: Server must handle multiple clients, can't block forever
-- **WNOHANG**: Check if child finished without blocking parent
+### What problems it solves
+
+A normal program handles one thing at a time. A web server must handle **many clients simultaneously** without blocking. This project solves that using a **non-blocking I/O event loop** — instead of waiting for one client to finish, it monitors all connections at once and handles each one only when it has data ready.
+
+### How it compares to nginx/Apache
+
+| Feature | This server | nginx |
+|---|---|---|
+| Language | C++98 | C |
+| I/O model | select/poll (single-threaded) | epoll (event-driven) |
+| CGI support | fork + execve | via fastcgi module |
+| Config format | nginx-like | nginx |
+| Production ready | No (educational) | Yes |
+
+The logic is identical in concept — the difference is scale, robustness, and years of optimization.
 
 ---
 
-### **Step 1.4: Reading Output with Timeout**
+## 2. Global Architecture — The Big Picture
 
-**Function:** `std::string _readFromPipe(int fd, int timeoutSec)`
+### One request, start to finish
 
-**Algorithm:**
 ```
-1. Create buffer (char buffer[8192])
-2. Record start time (time_t start = time(NULL))
-3. Loop until timeout:
-   - Calculate time remaining
-   - Use select() or poll() with timeout on fd
-   - If fd ready to read:
-     * read() into buffer
-     * Append to result string
-     * If read returns 0, pipe closed (end of output)
-   - If timeout exceeded, break
-4. Return accumulated output
+[Browser]
+   |
+   | TCP connect (SYN/SYN-ACK/ACK)
+   v
+[Socket] — bind() + listen() on port 8080
+   |
+   | accept() — creates a new file descriptor for this client
+   v
+[Client] — stores the raw socket fd + accumulated request buffer
+   |
+   | Poller (select/poll) monitors ALL client fds at once
+   | When fd is readable → read() raw bytes into Client buffer
+   v
+[RequestParser] — parses raw bytes into structured Request object
+   |
+   | "GET /cgi-bin/test.py?name=Alice HTTP/1.1\r\nHost: localhost\r\n\r\n"
+   v
+[Router] — matches URI to a Location block, decides what to do
+   |
+   |--- Is it a CGI script? (/cgi-bin/*.py, *.php, *.pl)
+   |       v
+   |    [CGI] — fork() child process, execve() interpreter,
+   |           communicate via pipes, collect output
+   |
+   |--- Is it a directory?
+   |       v
+   |    Check index files → serve index.html
+   |    If autoindex on → [AutoIndex] generates HTML listing
+   |
+   |--- Is it a static file?
+   |       v
+   |    [StaticFile] — read file, detect MIME type, return body
+   |
+   |--- Is it a redirect?
+   |       v
+   |    Return 301/302 with Location header
+   |
+   v
+[Response] — holds status code, headers, body
+   |
+   | build() — assembles "HTTP/1.1 200 OK\r\nContent-Type:...\r\n\r\n<body>"
+   v
+[Poller] — when client fd is writable → write() response bytes back
+   v
+[Browser] — renders the page
 ```
 
-**Why select/poll:**
-- Allows timeout while waiting for data
-- Prevents infinite blocking on misbehaving CGI
-- Can monitor multiple fds simultaneously (stdout + stderr)
+### How all components interact
 
-**Alternative using alarm():**
-```
-1. Set up SIGALRM handler
-2. alarm(timeoutSec) before read loop
-3. If SIGALRM fires, interrupt read and kill child
-4. alarm(0) to cancel if finished early
-```
+- **Webserv** owns everything. It creates the Server config and starts the event loop.
+- **Poller** is the heart — it calls `select()`/`poll()` in a loop, distributing work.
+- **Socket** wraps the TCP layer (bind, listen, accept).
+- **Client** represents one connected browser. It accumulates incoming bytes until a full request arrives.
+- **RequestParser** converts raw bytes → a structured `Request` object.
+- **Router** is the decision-maker. It reads the `Request` and produces a `Response`.
+- **CGI** is called by Router when the URI maps to a script.
+- **SessionManager** is called by Router on every request to manage cookies.
+- **Config** reads `webserv.conf` and populates `Server` and `Location` objects.
 
 ---
 
-### **Step 1.5: Output Parsing**
+## 3. Folder & File Responsibilities
 
-**Function:** `void _parseOutput()`
+```
+webserv/
+├── core/           TCP layer, event loop, server lifecycle
+├── http/           HTTP protocol: parsing, response building, methods
+├── logic/          Application logic: routing, CGI, sessions, uploads
+├── include/        All .hpp headers
+└── webserv.conf    Configuration file
+```
 
-**CGI output format:**
+### `core/` — The Network Layer
+
+| File | Responsibility | Must NOT |
+|---|---|---|
+| `Socket.cpp` | `socket()`, `bind()`, `listen()`, `accept()` | Parse HTTP |
+| `Client.cpp` | Store one connection's fd + read buffer | Make routing decisions |
+| `Poller.cpp` | `select()`/`poll()` event loop, read/write scheduling | Know about HTTP meaning |
+| `Server.cpp` | Holds config (name, port, locations, error pages) | Handle connections directly |
+| `Config.cpp` | Parse `webserv.conf` into Server/Location objects | Serve files |
+| `Webserv.cpp` | Bootstrap: create sockets, start poll loop | Know about CGI |
+
+### `http/` — The HTTP Protocol Layer
+
+| File | Responsibility | Must NOT |
+|---|---|---|
+| `RequestParser.cpp` | Parse raw bytes → `Request` (method, URI, headers, body) | Serve files or run CGI |
+| `Response.cpp` | Hold and build the HTTP response string | Decide what content to serve |
+| `Methods.cpp` | Handle GET/POST/DELETE method logic | Parse incoming requests |
+| `ErrorResponse.cpp` | Generate error pages (custom or default HTML) | Make routing decisions |
+
+### `logic/` — The Application Layer
+
+| File | Responsibility | Must NOT |
+|---|---|---|
+| `Router.cpp` | Match URI → Location, dispatch to right handler | Parse TCP bytes |
+| `CGI.cpp` | fork/exec CGI scripts, collect output via pipes | Parse HTTP headers |
+| `Session.cpp` | Cookie-based session store (create/read/expire) | Know about file descriptors |
+| `AutoIndex.cpp` | Generate HTML directory listing | Handle TCP connections |
+| `StaticFile.cpp` | Read files from disk, detect MIME type | Parse HTTP |
+| `Upload.cpp` | Parse multipart/form-data, save files to disk | Generate session IDs |
+
+### `include/` — All headers
+
+Each `.hpp` defines exactly one class. The separation ensures no circular dependencies.
+
+---
+
+## 4. Class-by-Class Explanation
+
+---
+
+### `Request` — One HTTP request
+
+**Single responsibility:** Hold all data parsed from one HTTP request.
+
+**Key members:**
+| Member | Why it exists |
+|---|---|
+| `_method` | "GET", "POST", "DELETE" — determines what action to take |
+| `_scriptPath` | The URI path: "/cgi-bin/test.py" |
+| `_query` | Everything after `?`: "name=Alice&age=30" |
+| `_body` | POST data (form fields, file upload content) |
+| `_contentType` | "application/x-www-form-urlencoded" or "multipart/form-data" |
+| `_headers` | All HTTP headers as a map: `{"Host": "localhost", "Cookie": "session_id=abc"}` |
+| `_clientIP` | Needed for CGI `REMOTE_ADDR` environment variable |
+| `_pathInfo` | Extra path after script name: `/cgi-bin/api.cgi/users/123` → `/users/123` |
+
+**Key functions:**
+- All getters/setters — `RequestParser` calls setters; everything else calls getters.
+
+---
+
+### `Response` — One HTTP response
+
+**Single responsibility:** Hold and assemble the HTTP response to send back.
+
+**Key members:**
+| Member | Why it exists |
+|---|---|
+| `_statusCode` | 200, 404, 500 etc. |
+| `_body` | The actual content (HTML, image bytes, etc.) |
+| `_contentType` | Tells browser how to interpret the body |
+| `_headers` | Extra headers: `Set-Cookie`, `Location`, `Content-Length` |
+
+**Key functions:**
+- `Response(code, body, contentType)` — main constructor used everywhere
+- `setHeader(key, val)` — adds `Set-Cookie`, `Location`, etc.
+- `build()` — assembles the final string: `"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 42\r\n\r\n<html>..."`
+
+---
+
+### `Server` — Server configuration
+
+**Single responsibility:** Hold everything parsed from one `server {}` block in `webserv.conf`.
+
+**Key members:**
+| Member | Why it exists |
+|---|---|
+| `_serverName` | Matches the `Host:` header ("localhost") |
+| `_port` | Which port to listen on (8080) |
+| `_locations` | List of `Location` objects — the routing table |
+| `_errorPages` | Map from `404 → "/custom404.html"` |
+
+---
+
+### `Location` — A route configuration block
+
+**Single responsibility:** Hold configuration for one URI prefix (`/cgi-bin/`, `/upload`, `/`).
+
+**Key members:**
+| Member | Why it exists |
+|---|---|
+| `_path` | URI prefix this block matches: "/cgi-bin/" |
+| `_root` | Filesystem directory: "/var/www/html" |
+| `_indexFiles` | ["index.html", "index.php"] — tried in order for directories |
+| `_allowedMethods` | ["GET", "POST"] — 405 if method not in list |
+| `_autoIndex` | If true, generate directory listing |
+| `_cgiInterpreters` | `{".py": "/usr/bin/python3", ".php": "/usr/bin/php-cgi"}` |
+| `_hasRedirect` / `_redirectCode` / `_redirectUrl` | For `return 301 /new-path;` |
+| `_uploadDir` | Where to save uploaded files |
+| `_errorPages` | Per-location custom error pages |
+
+**Key function:**
+- `getCgiPath(ext)` — returns the interpreter for a file extension, with built-in defaults (`.py`→python3, `.php`→php-cgi, `.pl`→perl, `.sh`→bash)
+
+---
+
+### `Router` — The request dispatcher
+
+**Single responsibility:** Given a `Request`, produce a `Response` by routing to the correct handler.
+
+**Key members:**
+| Member | Why it exists |
+|---|---|
+| `_server` | Reference to config — needed for location list and error pages |
+
+**Key functions** (see Section 5 for deep detail):
+- `handleRequest(req)` — the main entry point
+- `_matchLocation(uri)` — finds the best-matching Location block
+- `_isCGI(uri, loc)` — decides if this is a script request
+- `_handleCGI(req, loc)` — runs the CGI pipeline
+- `_handleStaticFile(req, loc)` — reads a file from disk
+- `_handleDirectory(req, loc, path)` — index file or autoindex
+- `_handleRedirect(loc)` — 301/302 response
+- `_errorResponse(code, srv)` — builds error page
+- `_getMimeType(path)` — maps `.html`→`text/html`, `.jpg`→`image/jpeg`, etc.
+
+---
+
+### `CGI` — Script execution engine
+
+**Single responsibility:** Fork a child process, run a script interpreter, collect its output.
+
+**Key members:**
+| Member | Why it exists |
+|---|---|
+| `_envVars` | All CGI environment variables sent to the script |
+| `_scriptPath` | Full filesystem path to the script |
+| `_interpreterPath` | Full path to the interpreter (`/usr/bin/python3`) |
+| `_body` | POST data to write into the script's stdin |
+| `_inputPipe[2]` | Pipe: parent writes POST body → child reads stdin |
+| `_outputPipe[2]` | Pipe: child writes stdout → parent reads response |
+| `_errorPipe[2]` | Pipe: child writes stderr → parent logs errors |
+| `_pid` | Child process ID — needed for `waitpid()` and `kill()` |
+| `_timeout` | Maximum seconds to wait for script (default: 30) |
+| `_rawOutput` | The full stdout from the script (headers + body) |
+| `_parsedHeaders` | CGI response headers after parsing (`Content-Type`, `Status`, `Set-Cookie`) |
+| `_parsedBody` | The body after stripping CGI response headers |
+
+---
+
+### `SessionManager` — Cookie session store
+
+**Single responsibility:** Track users across stateless HTTP requests using a server-side map keyed by a cookie value.
+
+**Key members:**
+| Member | Why it exists |
+|---|---|
+| `_sessions` (static map) | Shared across all requests; maps session ID → `SessionData` |
+| `_timeout` (static int) | Seconds before an idle session expires (3600 = 1 hour) |
+
+---
+
+## 5. Function-Level Breakdown
+
+---
+
+### `Router::handleRequest(req)`
+
+**Purpose:** Central dispatcher — routes every incoming request to the right handler.
+
+**Input:** `const Request& req`  
+**Output:** `Response`
+
+**Logic:**
+1. Call `SessionManager::cleanExpired()` — remove stale sessions
+2. Read `Cookie:` header → find `session_id` → verify it exists
+3. If no valid session → `createSession()` → `isNewSession = true`
+4. `_matchLocation(uri)` — find the best Location block
+5. Check method allowed → 405 if not
+6. Check redirect → return 301/302
+7. Check CGI → `_handleCGI()`
+8. `stat()` the filesystem path → directory or file
+9. Attach `Set-Cookie` header if new session
+10. Return response
+
+**Concept:** HTTP request routing, session lifecycle management
+
+---
+
+### `Router::_matchLocation(uri)`
+
+**Purpose:** Find the most specific Location block that matches the URI.
+
+**Input:** URI string (e.g. `/cgi-bin/test.py`)  
+**Output:** `const Location*` (NULL if nothing matches)
+
+**Logic:**
+- Loop all locations, compare URI prefix
+- Track the longest match (most specific wins)
+- `/cgi-bin/` beats `/` for URI `/cgi-bin/test.py`
+
+**Concept:** Longest-prefix routing (same algorithm nginx uses)
+
+---
+
+### `Router::_buildFilesystemPath(uri, loc)`
+
+**Purpose:** Translate a URI into a real disk path.
+
+**Input:** `"/files/photo.jpg"`, Location with root `"/var/www/html"`, path `"/files/"`  
+**Output:** `"/var/www/html/photo.jpg"`
+
+**Logic:**
+- Strip the location prefix from the URI
+- Prepend the location root
+- Collapse any double slashes
+
+**Concept:** URI-to-filesystem mapping, path normalization
+
+---
+
+### `CGI::execute()`
+
+**Purpose:** Run the entire CGI pipeline and populate `_rawOutput`.
+
+**Input:** (none — uses member state set by setters)  
+**Output:** `bool` — true on success
+
+**Logic:**
+1. `_setupPipes()` — create 3 pipe pairs
+2. `fork()` — split into parent + child
+3. Child → `_executeChild()` — redirect fds, `execve()`
+4. Parent → `_executeParent()` — write POST body, read output, `waitpid()`
+5. `_parseOutput()` — split headers from body
+
+**Concept:** Unix process model, inter-process communication via pipes
+
+---
+
+### `CGI::_executeChild()`
+
+**Purpose:** In the child process, become the CGI interpreter.
+
+**Logic:**
+1. `dup2(_inputPipe[0], STDIN_FILENO)` — script reads POST data from stdin
+2. `dup2(_outputPipe[1], STDOUT_FILENO)` — script's print/echo goes to pipe
+3. `dup2(_errorPipe[1], STDERR_FILENO)` — script's error messages go to pipe
+4. Close all 6 original pipe fds (already duplicated, no leaks)
+5. `execve(interpreter, [interpreter, script, NULL], env_array)` — replace this process
+6. If `execve` returns → it failed → `exit(1)`
+
+**Concept:** `dup2` file descriptor redirection, `execve` process replacement
+
+---
+
+### `CGI::_executeParent()`
+
+**Purpose:** In the parent process, feed input to the script and collect its output.
+
+**Logic:**
+1. Close the child-side pipe ends (parent does not use them)
+2. Write `_body` to `_inputPipe[1]` (POST data → script's stdin)
+3. Close write end of input pipe (sends EOF to script, unblocks it)
+4. `_readFromPipe(_outputPipe[0], _timeout)` → stdout into `_rawOutput`
+5. `_readFromPipe(_errorPipe[0], _timeout)` → log stderr
+6. `waitpid()` loop with `WNOHANG` → reap child, prevent zombie
+
+**Concept:** Pipe I/O, EOF signaling, zombie process prevention
+
+> **Critical detail:** stderr must NOT be mixed into `_rawOutput`. If it were, the `Content-Type: text/html\r\n\r\n` separator that `_parseOutput()` looks for would be corrupted.
+
+---
+
+### `CGI::_readFromPipe(fd, timeoutSec)`
+
+**Purpose:** Read all data from a pipe fd until EOF or timeout.
+
+**Input:** file descriptor, timeout in seconds  
+**Output:** full string of everything read
+
+**Logic:**
+1. Record `startTime = time(NULL)`
+2. Loop:
+   - Check if `time(NULL) - startTime > timeout` → throw
+   - `select(fd, timeout=1s)` — wait up to 1 second for data
+   - `read()` into buffer → append to result
+   - `read()` returns 0 → EOF → break
+3. Return accumulated result
+
+**Concept:** Non-blocking I/O with `select()`, accumulating chunked reads, timeout handling
+
+---
+
+### `CGI::_parseOutput()`
+
+**Purpose:** Separate CGI response headers from the body.
+
+**Input:** `_rawOutput` is raw script stdout  
+**Output:** fills `_parsedHeaders` and `_parsedBody`
+
+**Logic:**
+1. Find `\r\n\r\n` (preferred) or `\n\n` (fallback) separator
+2. Everything before = header section
+3. Everything after = `_parsedBody`
+4. Parse header section line by line:
+   - Find `:` — split into key and value
+   - Trim leading whitespace from value
+   - Store in `_parsedHeaders`
+
+**Concept:** HTTP header parsing, CGI/1.1 output format
+
+---
+
+### `CGI::buildEnvironment(req, srv, loc)`
+
+**Purpose:** Populate `_envVars` with all CGI/1.1 required meta-variables.
+
+**Logic:**
+- Fixed variables: `GATEWAY_INTERFACE=CGI/1.1`, `SERVER_SOFTWARE=webserv/1.0`, etc.
+- From `Server`: `SERVER_NAME`, `SERVER_PORT`
+- From `Request`: `REQUEST_METHOD`, `QUERY_STRING`, `CONTENT_TYPE`, `CONTENT_LENGTH`, `REMOTE_ADDR`, `SCRIPT_NAME`, `PATH_INFO`
+- From `Location`: `SCRIPT_FILENAME = root + scriptPath`
+- HTTP headers → `HTTP_*`: loop all request headers, uppercase, dashes→underscores
+  - `"User-Agent: Mozilla"` → `HTTP_USER_AGENT=Mozilla`
+  - `"Cookie: session_id=abc"` → `HTTP_COOKIE=session_id=abc`
+
+**Concept:** CGI/1.1 protocol specification (RFC 3875)
+
+---
+
+### `SessionManager::_generateId()`
+
+**Purpose:** Create a unique, unpredictable 32-character hex session ID.
+
+**Logic:**
+1. Combine `time(NULL)` + `getpid()` + `rand()` + static counter
+2. XOR and bit-shift to mix entropy
+3. Format as 32 hex characters
+
+**Why 32 chars?** Long enough to be practically unguessable via brute force.
+
+**Concept:** Session token generation, entropy mixing
+
+---
+
+### `SessionManager::cleanExpired()`
+
+**Purpose:** Remove sessions idle longer than `_timeout` seconds.
+
+**Logic:**
+- Iterate the `_sessions` map
+- For each entry: if `now - lastAccess > _timeout` → erase
+- C++98 safe: advance iterator before calling `erase()` (C++98 `map::erase` returns `void`)
+
+**Concept:** Server-side session expiry, C++98 iterator invalidation rules
+
+---
+
+### `SessionManager::parseCookie(header, name)`
+
+**Purpose:** Extract a specific cookie value from a `Cookie:` header string.
+
+**Input:** `"session_id=abc123; user=john"`, `"session_id"`  
+**Output:** `"abc123"`
+
+**Logic:**
+1. Split by `;`
+2. For each token: trim whitespace, split on `=`
+3. If left side matches `name` → return right side
+4. Return `""` if not found
+
+**Concept:** HTTP Cookie header format (RFC 6265)
+
+---
+
+## 6. CGI Deep Explanation
+
+### What CGI is
+
+CGI (Common Gateway Interface) is a standard that lets a web server run an **external program** and use its output as the HTTP response. The server is the middleman between the browser and your script.
+
+```
+Browser → Server → [Script runs] → Server → Browser
+```
+
+Without CGI, a server can only serve static files. With CGI, a Python/PHP/Perl script can generate dynamic HTML, read a database, process forms, etc.
+
+### How CGI works in general
+
+1. Browser sends `GET /cgi-bin/hello.py HTTP/1.1`
+2. Server identifies this as a CGI script (by path or extension)
+3. Server sets environment variables describing the request
+4. Server forks a child process and runs the interpreter
+5. Script reads request data from `stdin` (for POST) and env vars
+6. Script writes its response to `stdout`: first headers, then body
+7. Server reads that output and forwards it to the browser
+
+### How THIS project implements it
+
+```
+Router::_handleCGI(req, loc)
+    │
+    ├─ find interpreter for extension: .py → /usr/bin/python3
+    ├─ create CGI object
+    ├─ cgi.setScriptPath(root + "/" + scriptName)
+    ├─ cgi.setInterpreter("/usr/bin/python3")
+    ├─ cgi.setRequestBody(req.getBody())    ← POST data
+    ├─ cgi.buildEnvironment(req, srv, loc)  ← all meta-variables
+    └─ cgi.execute()
+            │
+            ├─ _setupPipes()     ← 3 x pipe()
+            ├─ fork()
+            │     │
+            │     ├─ child: _executeChild()
+            │     │         ├─ dup2(inputPipe[0],  STDIN)   ← reads POST body
+            │     │         ├─ dup2(outputPipe[1], STDOUT)  ← writes response
+            │     │         ├─ dup2(errorPipe[1],  STDERR)  ← writes errors
+            │     │         ├─ close all pipe fds
+            │     │         └─ execve("/usr/bin/python3", ["python3", "script.py"], env)
+            │     │
+            │     └─ parent: _executeParent()
+            │               ├─ close child-side fds
+            │               ├─ write POST body to inputPipe[1]
+            │               ├─ close inputPipe[1]  ← sends EOF to script
+            │               ├─ _readFromPipe(outputPipe[0]) → _rawOutput
+            │               ├─ _readFromPipe(errorPipe[0])  → log stderr
+            │               └─ waitpid() loop → reap child
+            │
+            └─ _parseOutput()
+                      ├─ find \r\n\r\n separator
+                      ├─ _parsedHeaders = headers before separator
+                      └─ _parsedBody    = everything after separator
+
+    Back in Router:
+    ├─ read _parsedHeaders["Status"]       → HTTP status code
+    ├─ read _parsedHeaders["Content-Type"] → content type
+    ├─ forward all other headers           → Set-Cookie, etc.
+    └─ return Response(statusCode, _parsedBody, contentType)
+```
+
+### Environment variables
+
+A CGI script sees the request through environment variables, not function arguments.
+
+| Variable | Value | Source |
+|---|---|---|
+| `GATEWAY_INTERFACE` | `CGI/1.1` | Fixed |
+| `REQUEST_METHOD` | `GET` or `POST` | `req.getMethod()` |
+| `QUERY_STRING` | `name=Alice&age=30` | `req.getQuery()` |
+| `CONTENT_TYPE` | `application/x-www-form-urlencoded` | `req.getContentType()` |
+| `CONTENT_LENGTH` | `42` | `req.getBody().size()` |
+| `SCRIPT_NAME` | `/cgi-bin/test.py` | `req.getScriptPath()` |
+| `PATH_INFO` | `/extra/path` | `req.getPathInfo()` |
+| `REMOTE_ADDR` | `127.0.0.1` | `req.getClientIP()` |
+| `SERVER_NAME` | `localhost` | `srv.getServerName()` |
+| `SERVER_PORT` | `8080` | `srv.getPort()` |
+| `HTTP_COOKIE` | `session_id=abc123` | request headers |
+| `HTTP_USER_AGENT` | `Mozilla/5.0` | request headers |
+
+All HTTP request headers become `HTTP_*` variables: lowercase name → uppercase, dashes → underscores.
+
+### What a CGI script must output
+
 ```
 Content-Type: text/html\r\n
-Set-Cookie: session=abc\r\n
 Status: 200 OK\r\n
+Set-Cookie: user=alice\r\n
+\r\n
+<html><body>Hello Alice!</body></html>
+```
+
+- Headers first, blank line, then body — exactly like an HTTP response
+- The `Status:` header sets the HTTP status code (default: 200)
+- `Content-Type:` is mandatory — browser won't render without it
+
+### Where bugs usually happen
+
+| Bug | Cause | Fix |
+|---|---|---|
+| CGI output is raw (headers visible in browser) | `_parseOutput()` not called or broken | Check `\r\n\r\n` detection |
+| POST data not received by script | `inputPipe[1]` not closed after writing | Always `close(inputPipe[1])` after `write()` |
+| Script hangs forever | No timeout in `select()` loop | Use `_timeout` in `_readFromPipe()` |
+| Zombie processes | `waitpid()` never called | Always `waitpid()` after child process |
+| PHP returns empty | Using `php` CLI instead of `php-cgi` | Set interpreter to `/usr/bin/php-cgi` |
+| Pipe deadlock | Parent and child both blocking on write | Close unused pipe ends immediately |
+| stderr corrupts output | Mixing stderr into `_rawOutput` | Keep `_rawOutput = stdout only` |
+| `execve` fails silently | Wrong path or permissions | `access(interpreter, X_OK)` before fork |
+
+---
+
+## 7. Bonus Features
+
+### Multiple CGI Interpreters
+
+**Problem it solves:** Different script types need different programs to run them.  
+A `.py` file needs Python, a `.php` file needs PHP-CGI, a `.pl` file needs Perl.
+
+**How it integrates:**
+- `Location` stores a `_cgiInterpreters` map: `{".py": "/usr/bin/python3"}`
+- `Router::_getInterpreter(scriptPath, loc)` extracts the extension, looks it up
+- Built-in defaults exist in `Location::getCgiPath()` so config is optional
+- The interpreter path is validated before forking
+
+**Core concept:** File extension → interpreter mapping, configurable per location block
+
+---
+
+### Cookie-Based Sessions
+
+**Problem it solves:** HTTP is stateless — each request is independent. Sessions let the server remember a user across multiple requests (login state, shopping cart, preferences).
+
+**How it integrates:**
+```
+Request arrives
+    │
+    Router reads Cookie: header
+    SessionManager::parseCookie("session_id=abc123") → "abc123"
+    SessionManager::sessionExists("abc123") → true/false
+    │
+    If false → createSession() → new 32-char ID
+    │
+    [handle request normally]
+    │
+    If new session → resp.setHeader("Set-Cookie", "session_id=xxx; Max-Age=3600; Path=/; HttpOnly")
+    │
+    Response sent to browser
+    Browser stores cookie, sends it back on next request
+```
+
+**Core concept:** HTTP `Cookie`/`Set-Cookie` header pair, server-side session dictionary, token-based identity
+
+**Why `HttpOnly`?** Prevents JavaScript (`document.cookie`) from reading the session ID. Protects against XSS attacks that try to steal sessions.
+
+**Why `Max-Age=3600`?** Browser deletes the cookie after 1 hour of inactivity. Server also expires sessions after 3600s via `cleanExpired()`.
+
+---
+
+### AutoIndex (Directory Listing)
+
+**Problem it solves:** When a browser requests a directory and no index file exists, instead of returning 403, show a clickable list of files.
+
+**How it integrates:**
+- `Router::_handleDirectory()` first tries each `indexFiles` entry
+- If none found and `loc.isAutoIndexEnabled()` → generate HTML listing
+- Uses `opendir()`/`readdir()` to list entries, `stat()` for size and timestamps
+
+**Core concept:** POSIX directory traversal, dynamic HTML generation
+
+---
+
+### Redirects
+
+**Problem it solves:** A URL has moved. Tell browsers to go to the new location automatically.
+
+**How it integrates:**
+- Config: `return 301 /new-path;` → sets `Location._hasRedirect`, `_redirectCode`, `_redirectUrl`
+- `Router::handleRequest()` checks `loc->hasRedirect()` early, before any file lookup
+- Returns `Response(301, "", "text/html")` with `Location: /new-path` header
+
+**Redirect codes:**
+- `301` — Permanent. Browser caches it forever.
+- `302` — Temporary. Browser checks every time.
+- `307` — Temporary, method preserved (POST stays POST).
+
+---
+
+### Custom Error Pages
+
+**Problem it solves:** Default error pages are ugly. Let the config specify custom HTML files for 404, 500, etc.
+
+**How it integrates:**
+- `Server` stores `_errorPages` map: `{404 → "/var/www/html/404.html"}`
+- `Router::_errorResponse(code, srv)` checks `srv.getErrorPage(code)` first
+- If file exists → read it and return its content
+- If not → return built-in default HTML
+
+---
+
+## 8. Core Concepts You Must Understand
+
+---
+
+### HTTP Protocol
+
+HTTP is a **text-based request/response protocol** over TCP.
+
+**Request format:**
+```
+GET /index.html HTTP/1.1\r\n
+Host: localhost\r\n
+Cookie: session_id=abc\r\n
+\r\n
+```
+
+**Response format:**
+```
+HTTP/1.1 200 OK\r\n
+Content-Type: text/html\r\n
+Content-Length: 42\r\n
+Set-Cookie: session_id=xyz; HttpOnly\r\n
 \r\n
 <html><body>Hello</body></html>
 ```
 
-**Algorithm:**
-```
-1. Find first "\r\n\r\n" or "\n\n" (header/body separator)
-2. Split _rawOutput at separator
-3. Parse header section line by line:
-   - Split on first ':'
-   - Store in headers map
-4. Body is everything after separator
-5. Special handling for Status header (becomes HTTP status line)
-```
-
-**Why parse headers:**
-- CGI can set custom headers (cookies, redirects)
-- Status header determines HTTP response code
-- Content-Type tells browser how to interpret body
+**In this code:** `RequestParser` reads the request. `Response::build()` assembles exactly this format.
 
 ---
 
-### **Step 1.6: Integration with Router**
+### TCP Sockets
 
-**In [logic/Router.cpp](logic/Router.cpp):**
+A socket is a **file descriptor** representing one end of a network connection.
 
-**Function:** `Response handleRequest(const Request& req)`
-
-**Algorithm:**
 ```
-1. Match request path to Location blocks
-2. Check if path matches CGI pattern:
-   - Extension in CGI extensions (.py, .php, .pl)
-   - OR path starts with CGI location (/cgi-bin/)
-3. If CGI:
-   - Create CGI object
-   - Set script path, interpreter, body
-   - buildEnvironment(req, srv, loc)
-   - execute()
-   - If exit status != 0, return 500 error
-   - Parse CGI output headers
-   - Build Response from CGI output
-4. Else: handle as static file or other handler
+socket()     → create endpoint
+bind()       → attach to IP:port
+listen()     → mark as server (accept queue)
+accept()     → new fd for each connecting client
+read(fd)     → receive bytes
+write(fd)    → send bytes
+close(fd)    → disconnect
 ```
+
+**In this code:** `Socket.cpp` owns `socket()`/`bind()`/`listen()`/`accept()`. `Client.cpp` owns the per-connection fd.
 
 ---
 
-## **PART 2: MULTI-INTERPRETER SUPPORT (BONUS)**
+### poll/select — Non-Blocking Event Loop
 
-### **Step 2.1: Interpreter Detection**
+`select()` and `poll()` let you **monitor many file descriptors at once** and return only when one is ready.
 
-**Function:** `std::string getInterpreter(const std::string& scriptPath, const Location& loc)`
+```c
+// Watch 100 client fds
+fd_set readfds;
+FD_ZERO(&readfds);
+for each client: FD_SET(client.fd, &readfds);
 
-**Algorithm:**
-```
-1. Extract extension from scriptPath (.py, .php, .pl, .sh, .cgi)
-2. Check Location config for interpreter mapping:
-   - loc.getCgiPath(".py") -> "/usr/bin/python3"
-3. If not in config, use default mappings:
-   - .py -> /usr/bin/python3
-   - .php -> /usr/bin/php-cgi (NOT php CLI!)
-   - .pl -> /usr/bin/perl
-   - .sh -> /bin/bash
-   - .cgi -> check shebang
-4. If .cgi or no extension:
-   - Open script file
-   - Read first line
-   - If starts with #!, extract interpreter path
-   - Else, make script executable and execute directly
-5. Validate interpreter exists: access(path, X_OK)
+select(maxfd + 1, &readfds, &writefds, NULL, NULL);
+
+// After select returns:
+for each client:
+    if FD_ISSET(client.fd, &readfds): read from this client
+    if FD_ISSET(client.fd, &writefds): write to this client
 ```
 
-**Why php-cgi not php:**
-- `php` is CLI version, doesn't parse CGI headers correctly
-- `php-cgi` implements CGI protocol properly
-
-**Why shebang parsing:**
-- Allows `.cgi` scripts to specify their own interpreter
-- Mimics how Unix shell executes scripts
+**In this code:** `Poller.cpp` runs this loop. Without it, the server would block on `read()` for one client and ignore all others.
 
 ---
 
-### **Step 2.2: Configuration Parsing**
+### Non-Blocking I/O
 
-**In [core/Config.cpp](core/Config.cpp), add to Location class:**
+By default, `read()` blocks until data arrives. Setting `O_NONBLOCK` makes it return immediately with `EAGAIN` if no data is ready.
 
-```cpp
-class Location {
-private:
-    std::map<std::string, std::string> _cgiInterpreters;  // ext -> interpreter path
-    
-public:
-    void setCgiPath(const std::string& ext, const std::string& path);
-    std::string getCgiPath(const std::string& ext) const;
+```c
+fcntl(fd, F_SETFL, O_NONBLOCK);
+```
+
+**In this code:** CGI output pipe read ends are set non-blocking. `_readFromPipe()` uses `select()` to wait up to 1 second at a time, checking the overall timeout.
+
+---
+
+### File Descriptors
+
+In Unix, **everything is a file descriptor**: files, sockets, pipes, stdin, stdout, stderr are all just integers.
+
+```
+0 = stdin
+1 = stdout
+2 = stderr
+3 = listening socket
+4 = client connection
+5 = pipe read end
+6 = pipe write end
+```
+
+**In this code:** `dup2()` in `_executeChild()` replaces fd 0/1/2 with pipe fds — so when the script `print()`s to stdout, it actually writes to `_outputPipe[1]`.
+
+---
+
+### Process Management (fork/exec/wait)
+
+- `fork()` — creates an exact copy of the current process. Returns 0 in child, child PID in parent.
+- `execve()` — replaces the current process image with a new program. Does not return on success.
+- `waitpid()` — parent reaps the child's exit status. Without this, child becomes a **zombie** (entry in process table, no memory freed).
+
+```
+Server process
+    │
+    fork()
+    ├── Child (pid=0):   execve("/usr/bin/python3", ...) → becomes Python
+    └── Parent (pid>0):  waitpid(child_pid) → reaps child after it exits
+```
+
+**In this code:** `CGI::execute()` orchestrates this. `_executeChild()` is the child path. `_executeParent()` is the parent path. `WNOHANG` in `waitpid()` lets the parent check without blocking.
+
+---
+
+### Environment Variables
+
+The `execve()` call accepts an `envp` array — `NULL`-terminated list of `"KEY=VALUE"` strings. These become the environment the child process sees via `getenv()`.
+
+```c
+char* env[] = {
+    "REQUEST_METHOD=GET",
+    "QUERY_STRING=name=Alice",
+    "HTTP_COOKIE=session_id=abc",
+    NULL
 };
+execve("/usr/bin/python3", args, env);
 ```
 
-**Config file syntax:**
-```nginx
-location /cgi-bin/ {
-    cgi_path .py /usr/bin/python3;
-    cgi_path .php /usr/bin/php-cgi;
-    cgi_path .pl /usr/bin/perl;
-    cgi_timeout 30;
-}
-```
-
-**Parser algorithm:**
-```
-1. Tokenize config line
-2. If token == "cgi_path":
-   - Next token is extension
-   - Next token is path
-   - Call location.setCgiPath(ext, path)
-```
+**In this code:** `CGI::_envToArray()` converts `_envVars` (a `std::map`) into this `char**` format. `_freeEnvArray()` deletes it after `execve()` (or if it fails).
 
 ---
 
-## **PART 3: AUTOINDEX (BONUS)**
+### Path Resolution & Security
 
-### **Step 3.1: AutoIndex Class**
+A malicious client could request `/cgi-bin/../../../etc/passwd` to read system files.
 
-**In [logic/AutoIndex.cpp](logic/AutoIndex.cpp):**
+Safe path building requires:
+1. Strip the location prefix from the URI
+2. Prepend the location root
+3. Never allow `..` to escape the root directory
+4. Use `realpath()` or manually reject `../` sequences in uploaded filenames
+
+**In this code:** `_buildFilesystemPath()` strips the prefix and prepends root. Upload filenames are sanitized by extracting only the basename (Strip any `../`).
+
+---
+
+## 9. Mental Model
+
+### Think of it as a Post Office
+
+```
+[Post Office Building] = Webserv (the whole server)
+
+[Mailboxes at the door] = Sockets (one per port)
+    Each mailbox has an address (IP:port)
+    People (clients) drop letters (requests) in
+
+[Receptionist] = Poller
+    Checks ALL mailboxes every few milliseconds
+    "Any new mail? Any letters to send back?"
+    Does NOT read the letters — just knows they arrived
+
+[Mail Sorter] = RequestParser
+    Opens the letter, reads it
+    Stamps it with metadata (method, URI, headers)
+
+[Director] = Router
+    "This letter is for /cgi-bin/ → send to the CGI department"
+    "This letter is for /files/   → go to the filing room"
+    "This letter is for /old-url  → tell them to go to /new-url"
+
+[CGI Department] = CGI class
+    Hires a contractor (fork) to handle special requests
+    Gives the contractor all the information (env vars)
+    Contractor does their work and hands back a memo (pipe output)
+    Director forwards the memo as the reply
+
+[Session Desk] = SessionManager
+    Gives each new visitor a badge (session_id cookie)
+    Remembers each visitor's preferences for 1 hour
+    Throws away badges of people who haven't visited in a while
+
+[Reply Department] = Response
+    Writes the official response letter
+    "HTTP/1.1 200 OK, here is your content"
+    Drops it in the outgoing mailbox
+
+[Receptionist again] = Poller
+    Detects the outgoing mailbox has mail
+    write()s it to the client socket
+```
+
+### How data moves
+
+```
+Raw TCP bytes
+    → Client buffer (accumulate until full request)
+    → RequestParser (structured Request object)
+    → Router (decision + handler)
+    → CGI/StaticFile/AutoIndex (generates content)
+    → Response object (headers + body)
+    → Response::build() (raw HTTP string)
+    → write() to client socket
+    → Raw TCP bytes sent to browser
+```
+
+### How control flow differs from normal programs
+
+A normal program:
+```
+while true:
+    request = read()    ← BLOCKS here until data arrives
+    response = handle(request)
+    write(response)     ← BLOCKS here until write completes
+```
+Only one client at a time. Others wait.
+
+This server:
+```
+while true:
+    ready_fds = select(all_fds)    ← waits for ANY fd
+    for each ready fd:
+        if readable: read a chunk (never blocks — data is ready)
+        if writable: write a chunk (never blocks — buffer has space)
+        if new connection: accept() it, add to fd set
+```
+Many clients simultaneously. No one waits for anyone else.
+
+---
+
+## 10. How to Debug This Server
+
+### Where to put logs
+
+Always log with timestamps and the client fd:
 
 ```cpp
-class AutoIndex {
-private:
-    std::string _dirPath;         // Filesystem directory path
-    std::string _requestPath;     // URL path
-    
-public:
-    AutoIndex(const std::string& dirPath, const std::string& requestPath);
-    std::string generateHTML();   // Returns HTML listing
-    
-private:
-    struct FileInfo {
-        std::string name;
-        bool isDirectory;
-        off_t size;               // File size in bytes
-        time_t modTime;           // Last modified timestamp
-    };
-    
-    std::vector<FileInfo> _getDirectoryEntries();
-    std::string _formatSize(off_t bytes);          // 1024 -> "1.0K"
-    std::string _formatTime(time_t t);             // Unix time -> "2026-02-14 15:30"
-    static bool _compareEntries(const FileInfo& a, const FileInfo& b);
-};
+std::cerr << "[Request] fd=" << clientFd
+          << " method=" << req.getMethod()
+          << " uri=" << req.getScriptPath() << std::endl;
+
+std::cerr << "[Response] fd=" << clientFd
+          << " status=" << resp.getStatusCode() << std::endl;
+
+std::cerr << "[CGI] script=" << _scriptPath
+          << " interpreter=" << _interpreterPath << std::endl;
 ```
 
-**Function:** `std::string generateHTML()`
+### How to trace one request
 
-**Algorithm:**
-```
-1. Call _getDirectoryEntries() to get all files/dirs
-2. Sort entries: directories first, then alphabetically
-3. Build HTML string:
-   - Start with header: <h1>Index of /path/</h1>
-   - Create table with columns: Name, Size, Modified
-   - For each entry:
-     * If directory: append / to name, link to name/
-     * If file: show size, link to name
-     * Format modification time
-4. Add parent directory link (..) if not root
-5. Wrap in minimal HTML template with CSS
-6. Return complete HTML string
-```
-
-**Function:** `std::vector<FileInfo> _getDirectoryEntries()`
-
-**Algorithm:**
-```
-1. DIR* dir = opendir(_dirPath.c_str())
-2. Check if NULL (permission denied, not a directory)
-3. Loop: struct dirent* entry = readdir(dir)
-4. For each entry:
-   - Skip "." (current dir)
-   - Include ".." (parent dir)
-   - Build full path: _dirPath + "/" + entry->d_name
-   - Call stat() to get file info
-   - Create FileInfo struct with name, isDir, size, modTime
-   - Add to vector
-5. closedir(dir)
-6. Return vector
-```
-
-**Why stat():**
-- `readdir()` only gives name and type
-- `stat()` gives size, timestamps, permissions
-- Need size for display, type to determine if directory
-
----
-
-### **Step 3.2: Integration with Router**
-
-**In [logic/Router.cpp](logic/Router.cpp), modify static file handler:**
-
-```cpp
-if (path is directory) {
-    if (index file exists) {
-        serve index file
-    } else if (location.autoIndexEnabled()) {
-        AutoIndex ai(filesystem_path, request_path);
-        std::string html = ai.generateHTML();
-        return Response(200, html, "text/html");
-    } else {
-        return Response(403, "Forbidden");
-    }
-}
-```
-
----
-
-## **PART 4: SESSION MANAGEMENT (BONUS)**
-
-### **Step 4.1: Session Class**
-
-**In [logic/Session.cpp](logic/Session.cpp):**
-
-```cpp
-class SessionManager {
-private:
-    struct SessionData {
-        std::map<std::string, std::string> data;  // Key-value storage
-        time_t lastAccess;                        // For expiration
-    };
-    
-    static std::map<std::string, SessionData> _sessions;  // sessionID -> data
-    static int _timeout;                                   // Seconds until expiration
-    
-public:
-    static std::string createSession();
-    static bool sessionExists(const std::string& id);
-    static void set(const std::string& sessionId, const std::string& key, const std::string& value);
-    static std::string get(const std::string& sessionId, const std::string& key);
-    static void destroy(const std::string& sessionId);
-    static void cleanExpired();  // Remove old sessions
-    
-private:
-    static std::string _generateId();  // UUID or hash-based ID
-};
-```
-
-**Function:** `std::string _generateId()`
-
-**Algorithm:**
-```
-1. Create unique string from:
-   - Current timestamp: time(NULL)
-   - Process ID: getpid()
-   - Random number: rand()
-   - Counter (static variable)
-2. Concatenate components
-3. Hash with simple algorithm (you can use MD5-like approach):
-   - XOR bytes, rotate bits
-   - Or just use hex representation of combined values
-4. Return 32-character hex string
-```
-
-**Function:** `void cleanExpired()`
-
-**Algorithm:**
-```
-1. time_t now = time(NULL)
-2. Iterate through _sessions map
-3. If (now - session.lastAccess) > _timeout:
-   - Erase session from map
-4. Call this periodically (every request or timer-based)
-```
-
----
-
-### **Step 4.2: Cookie Handling**
-
-**In Request class, add:**
-```cpp
-std::string getCookie(const std::string& name) const;  // Parse Cookie header
-```
-
-**In Response class, add:**
-```cpp
-void setCookie(const std::string& name, const std::string& value, int maxAge);
-```
-
-**Algorithm for parsing Cookie header:**
-```
-Input: "Cookie: session_id=abc123; user=john"
-
-1. Get Cookie header from request
-2. Split by ';' to get individual cookies
-3. For each cookie:
-   - Trim whitespace
-   - Split on '=' to get name and value
-   - If name matches requested name, return value
-4. Return empty string if not found
-```
-
-**Algorithm for setting cookie:**
-```
-1. Build Set-Cookie header:
-   "Set-Cookie: name=value; Max-Age=3600; Path=/; HttpOnly"
-2. Add to response headers
-```
-
-**Why HttpOnly:**
-- Prevents JavaScript from accessing cookie
-- Security best practice for session cookies
-
----
-
-## **PART 5: ENHANCED UPLOAD (BONUS)**
-
-### **Step 5.1: Multipart Parser**
-
-**In [logic/Upload.cpp](logic/Upload.cpp):**
-
-```cpp
-class Upload {
-private:
-    std::string _boundary;
-    std::string _uploadDir;
-    
-public:
-    Upload(const std::string& contentType, const std::string& uploadDir);
-    std::vector<UploadedFile> parseMultipart(const std::string& body);
-    
-private:
-    struct UploadedFile {
-        std::string fieldName;      // Form field name
-        std::string filename;        // Original filename
-        std::string contentType;
-        std::string data;           // File content
-    };
-    
-    std::string _extractBoundary(const std::string& contentType);
-    std::string _extractFilename(const std::string& disposition);
-    std::string _generateSafeFilename(const std::string& original);
-};
-```
-
-**Multipart format:**
-```
-------WebKitFormBoundary7MA4YWxkTrZu0gW
-Content-Disposition: form-data; name="file"; filename="test.txt"
-Content-Type: text/plain
-
-File content here
-------WebKitFormBoundary7MA4YWxkTrZu0gW--
-```
-
-**Algorithm for parseMultipart:**
-```
-1. Extract boundary from Content-Type header
-2. Split body by boundary string
-3. For each part:
-   - Split on \r\n\r\n (headers from content)
-   - Parse Content-Disposition header:
-     * Extract name="..." 
-     * Extract filename="..." (if file upload)
-   - Store content
-4. For each file part:
-   - Generate safe filename (sanitize, add UUID if collision)
-   - Write to upload directory
-   - Return file info (path, original name)
-```
-
-**Why sanitize filename:**
-- User could upload "../../../etc/passwd"
-- Remove path separators, keep only basename
-- Prevent directory traversal attacks
-
----
-
-## **PART 6: CUSTOM ERROR PAGES (BONUS)**
-
-### **Step 6.1: Error Page Handler**
-
-**In [http/ErrorResponse.cpp](http/ErrorResponse.cpp):**
-
-```cpp
-class ErrorResponse {
-public:
-    static Response generate(int statusCode, const Server& srv);
-    
-private:
-    static std::string _loadCustomPage(int statusCode, const Server& srv);
-    static std::string _generateDefaultPage(int statusCode);
-    static std::string _getStatusMessage(int statusCode);
-};
-```
-
-**Function:** `Response generate(int statusCode, const Server& srv)`
-
-**Algorithm:**
-```
-1. Check server config for error_page directive:
-   - srv.getErrorPage(404) -> "/custom404.html"
-2. If custom page path exists:
-   - Build full filesystem path
-   - Try to read file
-   - If successful, return content with original status code
-3. If custom page missing or error reading:
-   - Fall back to _generateDefaultPage()
-4. Build Response object with correct status, headers, body
-```
-
-**Function:** `std::string _generateDefaultPage(int statusCode)`
-
-**Algorithm:**
-```
-1. Build simple HTML:
-   <!DOCTYPE html>
-   <html><head><title>404 Not Found</title></head>
-   <body>
-   <h1>404 Not Found</h1>
-   <p>The requested resource was not found.</p>
-   <hr><p>webserv/1.0</p>
-   </body></html>
-2. Replace status code and message dynamically
-3. Return HTML string
-```
-
----
-
-## **PART 7: REDIRECTIONS (BONUS)**
-
-### **Step 7.1: Redirect Handler**
-
-**In [logic/Router.cpp](logic/Router.cpp), add to Location class:**
-
-```cpp
-class Location {
-private:
-    int _redirectCode;        // 301, 302, 307, etc.
-    std::string _redirectUrl;
-    
-public:
-    bool hasRedirect() const;
-    int getRedirectCode() const;
-    std::string getRedirectUrl() const;
-};
-```
-
-**Function:** `Response handleRedirect(const Location& loc)`
-
-**Algorithm:**
-```
-1. Get redirect code and URL from location
-2. Build minimal Response:
-   - Status line: HTTP/1.1 301 Moved Permanently
-   - Location header: Location: /new-url
-   - Empty body (or minimal HTML with link)
-3. Return Response
-```
-
-**Config syntax:**
-```nginx
-location /old-path {
-    return 301 /new-path;
-}
-```
-
-**Redirect codes:**
-- **301**: Permanent redirect (browsers cache it)
-- **302**: Temporary redirect (don't cache)
-- **307**: Temporary, preserve method (POST stays POST)
-- **308**: Permanent, preserve method
-
----
-
-## **IMPLEMENTATION ORDER & DEPENDENCIES**
-
-```
-Week 1: Core CGI (depends on Request/Response from teammates)
-├─ CGI class skeleton
-├─ Environment variable builder (needs Request interface)
-└─ Test with simple GET to hello-world script
-
-Week 2: CGI Process Execution
-├─ Pipe setup & fork/exec
-├─ Output reading with timeout
-├─ Output parsing (separate headers/body)
-└─ Router integration
-
-Week 3: Multi-Interpreter + Upload
-├─ Interpreter detection & config
-├─ Multipart parser
-└─ Session manager basics
-
-Week 4: Polish & Remaining Bonuses
-├─ AutoIndex
-├─ Custom error pages
-├─ Redirects
-└─ Testing & bug fixes
-```
-
----
-
-## **TESTING STRATEGY**
-
-**CGI Test Scripts:**
-
-```python
-#!/usr/bin/env python3
-# test_env.py - Print all environment variables
-import os
-print("Content-Type: text/plain\r\n\r\n")
-for key, value in os.environ.items():
-    print(f"{key}={value}")
-```
-
-```python
-#!/usr/bin/env python3
-# test_post.py - Echo POST data
-import sys
-print("Content-Type: text/plain\r\n\r\n")
-print(sys.stdin.read())
-```
-
-```python
-#!/usr/bin/env python3
-# test_timeout.py - Sleep for 60 seconds
-import time
-print("Content-Type: text/plain\r\n\r\n")
-time.sleep(60)
-print("This should timeout!")
-```
-
-**Test Commands:**
 ```bash
-# Simple GET
-curl http://localhost:8080/cgi-bin/test_env.py
+# 1. Start the server
+./webserv webserv.conf
 
-# GET with query string
-curl http://localhost:8080/cgi-bin/test.py?name=value
+# 2. Send a test request
+curl -v http://localhost:8080/index.html
 
-# POST
-curl -X POST -d "key=value" http://localhost:8080/cgi-bin/test_post.py
+# 3. For CGI
+curl -v http://localhost:8080/cgi-bin/test.py
 
-# Multipart upload
-curl -F "file=@test.txt" http://localhost:8080/upload
+# 4. For POST
+curl -v -X POST -d "name=Alice" http://localhost:8080/cgi-bin/form.py
 
-# Session test
-curl -c cookies.txt http://localhost:8080/cgi-bin/session.py
-curl -b cookies.txt http://localhost:8080/cgi-bin/session.py
-
-# AutoIndex
-curl http://localhost:8080/files/
-
-# Redirect
-curl -I http://localhost:8080/old-path
+# 5. For sessions
+curl -v -c cookies.txt http://localhost:8080/cgi-bin/session.py  # first visit
+curl -v -b cookies.txt http://localhost:8080/cgi-bin/session.py  # second visit
 ```
 
-**Verify zombie processes:**
+### How to debug CGI issues
+
+**Issue: empty response from CGI**
 ```bash
-# Before test
-ps aux | grep defunct
-
-# Run concurrent CGI requests
-siege -c 50 -r 10 http://localhost:8080/cgi-bin/test.py
-
-# After test - should be 0
-ps aux | grep defunct
+# Test the script directly in terminal
+REQUEST_METHOD=GET QUERY_STRING="name=test" python3 /var/www/cgi-bin/test.py
+# Should print: Content-Type: text/html\r\n\r\n<html>...
 ```
 
+**Issue: 500 error**
+- Check `std::cerr` output — `_executeParent()` logs CGI stderr
+- Add `print("STARTING", file=sys.stderr)` to script
+
+**Issue: zombie processes**
+```bash
+# After running CGI requests:
+ps aux | grep defunct
+# Should be 0 — if not, waitpid() is missing or wrong
+```
+
+**Issue: timeout**
+```bash
+# Run a quick script
+time curl http://localhost:8080/cgi-bin/slow.py
+# Should return before _timeout (30) seconds
+```
+
+**Issue: cookies not working**
+```bash
+# Inspect headers
+curl -v -c cookies.txt http://localhost:8080/
+# Look for: Set-Cookie: session_id=xxxx; Max-Age=3600; Path=/; HttpOnly
+
+curl -v -b cookies.txt http://localhost:8080/
+# Look for: Cookie: session_id=xxxx in the request headers
+```
+
+**Issue: wrong interpreter**
+```bash
+# Check what getCgiPath returns for your extension
+# Verify the binary exists and is executable
+ls -la /usr/bin/python3
+ls -la /usr/bin/php-cgi
+which perl
+```
+
+### Debug checklist for new bugs
+
+1. Does the request reach the server? → log in `Poller` when `accept()` fires
+2. Is the request parsed correctly? → log `req.getMethod()` and `req.getScriptPath()`
+3. Does the right Location match? → log in `_matchLocation()`
+4. Is CGI detected? → log in `_isCGI()`
+5. Does `execute()` return true? → log before and after
+6. Is `_rawOutput` non-empty? → log `_rawOutput.size()`
+7. Is `_parseOutput()` finding the separator? → log `headerEnd`
+8. Is the Response built correctly? → log `resp.build()`
+
 ---
 
-## **COMMON PITFALLS & HOW TO AVOID**
-
-1. **Zombie processes**
-   - WHY: Forgot to waitpid() after fork
-   - FIX: Always call waitpid() to reap child
-
-2. **Pipe deadlock**
-   - WHY: Parent writes to full pipe buffer while child blocked writing
-   - FIX: Non-blocking I/O, close unused pipe ends
-
-3. **CGI headers not parsed**
-   - WHY: Looking for \n\n but CGI uses \r\n\r\n
-   - FIX: Check for both separators
-
-4. **PHP returns empty**
-   - WHY: Using `php` instead of `php-cgi`
-   - FIX: Use php-cgi binary
-
-5. **Environment variables missing**
-   - WHY: Forgot to convert headers to HTTP_* format
-   - FIX: Loop through all request headers, add HTTP_ prefix
-
-6. **Timeout doesn't work**
-   - WHY: Blocking read() ignores alarm()
-   - FIX: Use select()/poll() with timeout parameter
-
-7. **PATH_INFO wrong**
-   - WHY: Including query string in PATH_INFO
-   - FIX: Parse URL correctly, ? separates path from query
-
----
-
-## **SUMMARY**
-
-This guide provides you with:
-- Complete class prototypes for all components
-- Detailed algorithms for each function
-- Explanations of WHY each part is needed
-- Common pitfalls and solutions
-- Testing strategy
-- Implementation timeline
-
-**Your next steps:**
-1. Review this entire document
-2. Ask questions about any unclear parts
-3. Start with Step 1.1: Implement CGI class header
-4. Work through each section systematically
-5. Test incrementally after each major step
-
-Good luck with your implementation!
+*Built with C++98 — no threads, no STL algorithms beyond basics, no C++11.*  
+*Every feature is implemented from first principles.*
