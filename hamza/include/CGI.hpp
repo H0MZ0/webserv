@@ -9,12 +9,13 @@
 #include <sys/wait.h>
 #include <sys/select.h>
 #include <fcntl.h>
-#include <map>
-#include <string>
-#include <stdexcept>
-#include <ctime>
-#include <csignal>
-#include <iostream>
+
+class Request{
+    public:
+        std::string getMethod() const { return "GET"; }
+
+
+};
 
 class CGI {
 private:
@@ -29,14 +30,12 @@ private:
     int _exitStatus;                                   // CGI script exit code
     int _timeout;                                      // Timeout in seconds (default 30)
     std::string _rawOutput;                            // Full CGI output (headers + body)
-    std::string _parsedBody;                           // Parsed body after separating headers
-    std::map<std::string,std::string> _parsedHeaders;  // Parsed headers from CGI output
     
 public:
     // Orthodox Canonical Form (C++98 requirement)
     CGI();
-    CGI(const CGI& other);
-    CGI& operator=(const CGI& other);
+    // CGI(const CGI& other);
+    // CGI& operator=(const CGI& other);
     ~CGI();
     
     // Configuration
