@@ -93,7 +93,7 @@ bool HttpResponse::isCgiRequest(const std::string& path)
 
     std::string ext = fileName.substr(pos);
     
-    if (ext == ".py" || ext == ".php" || ext == ".sh" || ext == ".cgi")
+    if (ext == ".py" || ext == ".php" || ext == ".sh" || ext == ".cgi") //file MIME type cgi
         return true;
 
     return false;
@@ -203,7 +203,31 @@ void HttpResponse::handleGet()
 }
 void HttpResponse::handleDelete()
 {
+    std::string fullPath = "./www" + _request.getUri();
+    struct stat fileInfo;
 
+    if (stat(fullPath.c_str(), &fileInfo) != 0) 
+    {
+        _statusCode = 404;
+        return;
+    }
+
+    if (S_ISDIR(fileInfo.st_mode)) 
+    {
+        _statusCode = 403; 
+        return;
+    }
+
+    if (unlink(fullPath.c_str()) == 0) 
+    {
+        _statusCode = 204;
+        _body = ""; 
+        _contentLength = "0";
+    } 
+    else 
+    {
+        _statusCode = 500; 
+    }
 }
 
 void HttpResponse::executeCgi(const std::string& path)
