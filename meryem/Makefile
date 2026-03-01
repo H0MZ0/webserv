@@ -1,12 +1,13 @@
 NAME = webserver
 
-SRCS = ConfigFileParsing.cpp Server.cpp Location.cpp
+SRCS = ConfigFileParsing.cpp Server.cpp Location.cpp main.cpp \
+       #SAID/HttpRequest.cpp SAID/HttpResponse.cpp
 
 OBJS = $(SRCS:.cpp=.o)
 
 CXX = c++
 
-CXXFLAGS = -Wall -Wextra -Werror -std=c++98  -fsanitize=address
+CXXFLAGS = -Wall -Wextra -Werror -std=c++98 -fsanitize=address
 
 all : $(NAME)
 

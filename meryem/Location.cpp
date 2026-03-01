@@ -3,25 +3,28 @@
 Location::Location()  : autoindex(false) {}
 bool Location::parsPath(std::vector<std::string> &token, size_t &i, Server& server)
 {
+    bool result = true;
     i++;
     if (i >= token.size())
         throw std::runtime_error("Expected path value");
-    
     std::string locationPath = token[i];
     if (locationPath[0] != '/')
         throw std::runtime_error("Location path must start with '/'");
-        std::vector<Location>& locations = server.getlocation();
+    std::vector<Location>& locations = server.getlocation();
     for(size_t j = 0; j < locations.size(); j++)
     {
         if(locations[j].getpath() == locationPath)
-            return false;
+        {
+            result = false;
+            break;
+        }
     }
     path = token[i];
     i++;
     if (i >= token.size() || token[i] != "{")
         throw std::runtime_error("Expected '{' after location path");
     i++;
-    return true;
+    return result;
 }
 
 void Location::parsRoot(std::vector<std::string> &token, size_t &i)
@@ -77,6 +80,7 @@ void Location::parsIndex(std::vector<std::string> &token, size_t &i)
     i++;
     if (i >= token.size())
         throw std::runtime_error("Expected index file");
+    index.clear();
     while (i < token.size() && token[i] != ";")
     {
         index.push_back(token[i]);
@@ -92,9 +96,12 @@ void Location::parsIndex(std::vector<std::string> &token, size_t &i)
 void Location::parsRedirection(std::vector<std::string> &token, size_t &i)
 {
     i++;
+    char *tmp = NULL;
     if (i >= token.size())
         throw std::runtime_error("Expected redirect status code");
-    int code = std::atoi(token[i].c_str());
+    int code = std::strtol(token[i].c_str(), &tmp, 10);
+    if (*tmp)
+        throw std::runtime_error("Invalid redirect number");
     if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308)
         throw std::runtime_error("Invalid redirect status code");
     i++;

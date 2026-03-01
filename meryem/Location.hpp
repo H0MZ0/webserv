@@ -2,13 +2,25 @@
 #define LOCATION_HPP
 
 #include <string>
+#include <cstdio>
+#include <sstream>
 #include <vector>
 #include <map>
 #include <iostream>
 #include <fstream>
 #include <unistd.h>
 #include <cstdlib>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h> 
+#include <poll.h>//////
+#include <sys/epoll.h>
+#include <fcntl.h>
+#include <ctime>
+
 #include "Server.hpp"
+#include "SAID/HttpRequest.hpp"
+#include "SAID/HttpResponse.hpp"
 
 class Server;
 class Location
@@ -42,5 +54,6 @@ class Location
         void    parsCgiPass(std::vector<std::string> &token, size_t &i);
     
 };
+void parsingConfigFile(std::string path, std::vector<Server> &servers);
 
 #endif

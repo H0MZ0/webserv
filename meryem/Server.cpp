@@ -8,17 +8,25 @@ Server::Server()
     serverName = "webServer";
     max_body = 1048576;
     index.push_back("index.html");
-    errorPage[404] = "errorPages/default.html";
+    errorPage = "errorPages/default.html";
 }
 
-void Server::parsPort(std::vector<std::string> &token, size_t &i)
+void Server::parsPort(std::vector<std::string> &token, size_t &i, std::vector<Server> &servers)
 {
     i++;
+    char *tmp = NULL;
     if (i >= token.size())
         throw std::runtime_error("Expected port number");
-    port = std::atoi(token[i].c_str());
+    port = std::strtol(token[i].c_str(), &tmp, 10);
+    if (*tmp)
+        throw std::runtime_error("Invalid port number");
     if (port < 1 || port > 65535)
         throw std::runtime_error("Invalid port range");
+    for(size_t j = 0; j < servers.size() ; j++)
+    {
+        if(servers[j].getport() == port)
+            throw std::runtime_error("Duplicate port");
+    }
     i++;
     if (i >= token.size() || token[i] != ";")
         throw std::runtime_error("Expected ';' after port");
@@ -69,18 +77,12 @@ void Server::parsRoot(std::vector<std::string> &token, size_t &i)
     i++;
 }
 
-void Server::parsErrorPage(std::vector<std::string> &token, size_t &i)
+void Server:: parsErrorPage(std::vector<std::string> &token, size_t &i)
 {
     i++;
     if (i >= token.size())
         throw std::runtime_error("Expected error code");
-    int errorCode = std::atoi(token[i].c_str());
-    if (errorCode < 100 || errorCode > 599)
-        throw std::runtime_error("Invalid error code");
-    i++;
-    if (i >= token.size())
-        throw std::runtime_error("Expected error page path");
-    errorPage[errorCode] = token[i];
+    errorPage = token[i];
     i++;
     if (i >= token.size() || token[i] != ";")
         throw std::runtime_error("Expected ';' after error_page");
@@ -119,6 +121,7 @@ void Server::parsIndex(std::vector<std::string> &token, size_t &i)
     i++;
     if (i >= token.size())
         throw std::runtime_error("Expected index file");
+    index.clear();
     while (i < token.size() && token[i] != ";")
     {
         index.push_back(token[i]);
@@ -128,7 +131,7 @@ void Server::parsIndex(std::vector<std::string> &token, size_t &i)
         throw std::runtime_error("Expected at least one index file");
     if (i >= token.size() || token[i] != ";")
         throw std::runtime_error("Expected ';' after index");
-    i++;
+    i++; 
 }
 
 void Server::parsLocation(std::vector<std::string> &token, size_t &i)
@@ -152,7 +155,10 @@ void Server::parsLocation(std::vector<std::string> &token, size_t &i)
         else if (token[i] == "cgi_pass")
             loc.parsCgiPass(token, i);
         else
+        {
+            std::cout << token[i] << "\n\n\n\n";
             throw std::runtime_error("Unexpected directive in location: " + token[i]);
+        }
     }
     if (i >= token.size() || token[i] != "}")
         throw std::runtime_error("Expected '}' to close location block");
@@ -189,7 +195,7 @@ std::vector<Location>& Server::getlocation()
 {
     return location;
 }
-std::map<int, std::string>& Server::geterrorpage()
+std::string& Server::geterrorpage()
 {
     return errorPage;
 }

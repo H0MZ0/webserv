@@ -13,7 +13,7 @@ class Server
         unsigned long max_body;
         std::vector<std::string> index;
         std::vector<Location> location;
-        std::map<int, std::string> errorPage;//need more handl
+        std::string errorPage;//need more handl
     public:
         Server();
         int& getport();
@@ -23,8 +23,8 @@ class Server
         unsigned long& getmaxBody();
         std::vector<std::string>& getindex();
         std::vector<Location>& getlocation();
-        std::map<int, std::string>& geterrorpage();
-        void    parsPort(std::vector<std::string> &token, size_t &i);
+        std::string& geterrorpage();
+        void    parsPort(std::vector<std::string> &token, size_t &i, std::vector<Server> &servers);
         void    parsHost(std::vector<std::string> &token, size_t &i);
         void    parsServerName(std::vector<std::string> &token, size_t &i);
         void    parsRoot(std::vector<std::string> &token, size_t &i);
