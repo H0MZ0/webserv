@@ -10,15 +10,11 @@
 #include <sys/select.h>
 #include <fcntl.h>
 
-class Request{
-    public:
-        std::string getMethod() const { return "GET"; }
-
-
-};
-
 class CGI {
 private:
+    CGI(const CGI& other);
+    CGI& operator=(const CGI& other);
+
     std::map<std::string, std::string> _envVars;       // CGI environment variables
     std::string _scriptPath;                           // Full path to CGI script
     std::string _interpreterPath;                      // Path to interpreter (/usr/bin/python3)
@@ -30,12 +26,12 @@ private:
     int _exitStatus;                                   // CGI script exit code
     int _timeout;                                      // Timeout in seconds (default 30)
     std::string _rawOutput;                            // Full CGI output (headers + body)
+    std::map<std::string, std::string> _cgiHeaders;    // Parsed CGI response headers
+    std::string _responseBody;                         // Parsed CGI response body
     
 public:
     // Orthodox Canonical Form (C++98 requirement)
     CGI();
-    // CGI(const CGI& other);
-    // CGI& operator=(const CGI& other);
     ~CGI();
     
     // Configuration
