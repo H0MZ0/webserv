@@ -8,8 +8,7 @@ HttpResponse::HttpResponse(HttpRequest req, Server& srv)
     _matchLocation(); 
 }
 
-void HttpResponse::_matchLocation() 
-{
+void HttpResponse::_matchLocation() {
     std::string uri = _request.getUri();
     std::vector<Location>& locations = _server.getlocation();
     size_t maxLength = 0;
@@ -19,13 +18,72 @@ void HttpResponse::_matchLocation()
         
         if (uri.compare(0, locPath.length(), locPath) == 0) 
         {
-            if (locPath.length() >= maxLength) {
-                maxLength = locPath.length();
-                _location = &locations[i];
+            if (uri.length() == locPath.length() || uri[locPath.length()] == '/' || locPath == "/") {
+                if (locPath.length() >= maxLength) {
+                    maxLength = locPath.length();
+                    _location = &locations[i];
+                }
             }
         }
     }
 }
+
+void HttpResponse::setreasonPhrase() 
+{
+    if (_statusMap.find(_statusCode) != _statusMap.end()) 
+        _reasonPhrase = _statusMap[_statusCode];
+    else
+        _reasonPhrase = "Unknown Status";
+}
+
+void HttpResponse::sethttpversion(std::string httpversion) 
+{
+    _httpversion = httpversion;
+}
+
+void HttpResponse::setContentType(const std::string& path) 
+{
+    size_t pos = path.find_last_of(".");
+    if (pos == std::string::npos)
+    {
+        _contentType = "application/octet-stream";  
+        return;
+    }
+    std::string ext = path.substr(pos + 1);
+
+    std::map<std::string, std::string> Types;
+    Types["html"] = "text/html";
+    Types["css"]  = "text/css";
+    Types["js"]   = "application/javascript";
+    Types["jpg"]  = "image/jpeg";
+    Types["jpeg"] = "image/jpeg";
+    Types["png"]  = "image/png";
+    Types["txt"]  = "text/plain";
+
+    if (Types.count(ext))
+        _contentType = Types[ext];
+    else 
+        _contentType = "application/octet-stream"; 
+}
+
+std::string getCurrentDate() {
+    char buffer[100];
+    time_t now = time(0);
+    struct tm *gmt = gmtime(&now);
+    
+    strftime(buffer, sizeof(buffer), "%a, %d %b %Y %H:%M:%S GMT", gmt);
+    return std::string(buffer);
+}
+
+void HttpResponse::setContentLength(int value)
+{
+    std::stringstream ss;
+    ss << value;
+    _contentLength = ss.str();
+}
+
+
+
 void HttpResponse::fill_statusmap()
 {
     _statusMap[200] = "OK";
@@ -40,6 +98,7 @@ void HttpResponse::fill_statusmap()
     _statusMap[403] = "Forbidden";
     _statusMap[404] = "Not Found";
     _statusMap[405] = "Method Not Allowed";
+    _statusMap[413] = "Payload Too Large";
     _statusMap[500] = "Internal Server Error";
     _statusMap[501] = "Not Implemented";
     _statusMap[502] = "Bad Gateway";
@@ -101,12 +160,17 @@ std::string HttpResponse::_generateAutoindex(const std::string& directoryPath)
 void HttpResponse::readfile(std::string& path)
 {
     /** 1. Check if the file is accessible for reading */
-    if (access(path.c_str(), R_OK) == -1) 
+    if (access(path.c_str(), F_OK) == -1) 
     {
-        this->_statusCode = 403;
+        _statusCode = 404;
         return;
     }
 
+    if (access(path.c_str(), R_OK) == -1) 
+    {
+        _statusCode = 403;
+        return;
+    }
     /** 2. Open the file in binary mode to handle all content types */
     std::ifstream file(path.c_str(), std::ios::binary); 
     if(!file.is_open())
@@ -189,12 +253,18 @@ void HttpResponse::handleGet()
 {
     std::string fullPath = _buildFullPath();
     struct stat fileInfo;
+
+    if (stat(fullPath.c_str(), &fileInfo) != 0) {
+        _statusCode = 404; // الملف غير موجود
+        return;
+    }
+
     if (_location != NULL && !_location->getcgipass().empty()) 
     {
         /** If the file has a CGI extension (e.g., .py), handle it as CGI */
         if (_isCgiFile(fullPath)) 
         {
-            _handleCgi(); 
+            // _handleCgi(); 
             return;
         }
     }
@@ -263,7 +333,7 @@ void HttpResponse::handlePost()
     // 1. Check if CGI is configured for this location and if the requested URI matches a CGI file
     if (_location != NULL && !_location->getcgipass().empty()) {
         if (_isCgiFile(_request.getUri())) {
-            _handleCgi(); 
+            // _handleCgi(); 
             return;
         }
     }
@@ -330,6 +400,27 @@ void HttpResponse::handleDelete()
     }
     else 
         _statusCode = 500;
+}
+
+std::string HttpResponse::generateFinalResponse()
+{
+    setreasonPhrase(); //
+    sethttpversion(_request.getHttpVersion());
+
+    std::stringstream res;
+    res << _httpversion << " " << _statusCode << " " << _reasonPhrase << "\r\n";
+
+    _headers["Date"] = getCurrentDate(); 
+    _headers["Server"] = "MyWebserv/1.0";
+    _headers["Content-Type"] = _contentType.empty() ? "text/html" : _contentType;
+    _headers["Content-Length"] = _contentLength;
+
+    for (std::map<std::string, std::string>::iterator it = _headers.begin(); it != _headers.end(); ++it) {
+        res << it->first << ": " << it->second << "\r\n";
+    }
+    
+    res << "\r\n" << _body;  
+    return res.str();
 }
 
 std::string HttpResponse::buildResponse() 

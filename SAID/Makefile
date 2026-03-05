@@ -1,11 +1,14 @@
 NAME = parser_test
 
 CXX = c++
-CXXFLAGS = -Wall -Wextra -Werror -std=c++98
+CXXFLAGS = -Wall -Wextra -Werror -std=c++98 -I../meryem
 
-SRCS = main.cpp HttpRequest.cpp HttpResponse.cpp 
+SRCS = main.cpp HttpRequest.cpp HttpResponse.cpp \
+       ../meryem/ConfigFileParsing.cpp ../meryem/Server.cpp ../meryem/Location.cpp
+
 OBJS = $(SRCS:.cpp=.o)
-HEADERS = HttpRequest.hpp HttpResponse.hpp
+HEADERS = HttpRequest.hpp HttpResponse.hpp ../meryem/ConfigFileParsing.hpp ../meryem/Server.hpp ../meryem/Location.hpp
+
 all: $(NAME)
 
 $(NAME): $(OBJS) 

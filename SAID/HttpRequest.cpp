@@ -55,7 +55,7 @@ void HttpRequest::_handleRequestLine(const std::string& line)
 {
     std::stringstream ss(line);
     std::string m, u, v, extra;
-    
+
     if (!(ss >> m >> u >> v) || (ss >> extra)) 
     {
         _statusCode = 400; 
@@ -67,6 +67,13 @@ void HttpRequest::_handleRequestLine(const std::string& line)
     {
         _statusCode = 400; 
         _state = ERROR; 
+        return;
+    }
+
+    if (u.find("/../") != std::string::npos || u.compare(u.length() - 3, 3, "/..") == 0) 
+    {
+        _statusCode = 400; 
+        _state = ERROR;
         return;
     }
     

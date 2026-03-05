@@ -11,8 +11,8 @@ static void runCase(const std::string& title, const std::string& raw)
 {
     HttpRequest req;
     req.feed(raw);
-
-    HttpResponse res(req);
+    Server dummy_server;
+    HttpResponse res(req, dummy_server);
     std::string final_response = res.buildResponse();
 
     std::cout << "\n" << title << "\n---------------------------------------\n";
