@@ -404,8 +404,8 @@ void HttpResponse::handleDelete()
 
 std::string HttpResponse::generateFinalResponse()
 {
-    setreasonPhrase(); //
-    sethttpversion(_request.getHttpVersion());
+    setreasonPhrase();
+    sethttpversion(_request.getHttpVersion().empty() ? "HTTP/1.1" : _request.getHttpVersion());
 
     std::stringstream res;
     res << _httpversion << " " << _statusCode << " " << _reasonPhrase << "\r\n";
@@ -425,6 +425,13 @@ std::string HttpResponse::generateFinalResponse()
 
 std::string HttpResponse::buildResponse() 
 {
+    // 0. If the request itself had a parse error, return error immediately
+    if (_request.hasError()) {
+        _statusCode = _request.getStatusCode();
+        _loadErrorPage();
+        return generateFinalResponse();
+    }
+
     // check for redirection
     if (_location != NULL && _location->getredirection().first != 0) 
     {

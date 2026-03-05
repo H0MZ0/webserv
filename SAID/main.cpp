@@ -12,6 +12,7 @@ static void runCase(const std::string& title, const std::string& raw)
     HttpRequest req;
     req.feed(raw);
     Server dummy_server;
+    dummy_server.getroot() = "./www";
     HttpResponse res(req, dummy_server);
     std::string final_response = res.buildResponse();
 

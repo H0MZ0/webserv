@@ -7,7 +7,7 @@ SRCS = main.cpp HttpRequest.cpp HttpResponse.cpp \
        ../meryem/ConfigFileParsing.cpp ../meryem/Server.cpp ../meryem/Location.cpp
 
 OBJS = $(SRCS:.cpp=.o)
-HEADERS = HttpRequest.hpp HttpResponse.hpp ../meryem/ConfigFileParsing.hpp ../meryem/Server.hpp ../meryem/Location.hpp
+HEADERS = HttpRequest.hpp HttpResponse.hpp ../meryem/Server.hpp ../meryem/Location.hpp
 
 all: $(NAME)
 

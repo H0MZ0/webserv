@@ -70,7 +70,7 @@ void HttpRequest::_handleRequestLine(const std::string& line)
         return;
     }
 
-    if (u.find("/../") != std::string::npos || u.compare(u.length() - 3, 3, "/..") == 0) 
+    if (u.find("/../") != std::string::npos || (u.length() >= 3 && u.compare(u.length() - 3, 3, "/..") == 0)) 
     {
         _statusCode = 400; 
         _state = ERROR;
