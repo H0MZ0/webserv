@@ -33,17 +33,17 @@ class Location {
         }
 
         // Getters
-        std::string              getPath()              const { return _path; }
-        std::string              getRoot()              const { return _root; }
-        std::string              getRedirect()          const { return _redirect; }
-        int                      getRedirectCode()      const { return _redirectCode; }
-        std::vector<std::string> getIndexFiles()        const { return _indexFiles; }
-        std::vector<std::string> getAllowedMethods()    const { return _allowedMethods; }
+        std::string              getPath()              const       { return _path; }
+        std::string              getRoot()              const       { return _root; }
+        std::string              getRedirect()          const       { return _redirect; }
+        int                      getRedirectCode()      const       { return _redirectCode; }
+        std::vector<std::string> getIndexFiles()        const       { return _indexFiles; }
+        std::vector<std::string> getAllowedMethods()    const       { return _allowedMethods; }
         std::map<std::string, std::string> getCgiExtensions() const { return _cgiExtensions; }
-        bool                     isAutoIndexEnabled()   const { return _autoIndex; }
-        bool                     isUploadEnabled()      const { return _uploadEnabled; }
-        std::string              getUploadDir()         const { return _uploadDir; }
-        size_t                   getClientMaxBodySize() const { return _clientMaxBodySize; }
+        bool                     isAutoIndexEnabled()   const       { return _autoIndex; }
+        bool                     isUploadEnabled()      const       { return _uploadEnabled; }
+        std::string              getUploadDir()         const       { return _uploadDir; }
+        size_t                   getClientMaxBodySize() const       { return _clientMaxBodySize; }
         std::string              getCgiInterpreter(const std::string& ext) const {
             std::map<std::string, std::string>::const_iterator it = _cgiExtensions.find(ext);
             return it != _cgiExtensions.end() ? it->second : "";
