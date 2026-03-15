@@ -1,4 +1,6 @@
 #include "HttpResponse.hpp"
+#include "Server.hpp"
+#include "Location.hpp"
 
 HttpResponse::HttpResponse(HttpRequest req, Server& srv) 
     : _request(req), _server(srv), _location(NULL), _statusCode(200) 

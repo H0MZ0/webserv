@@ -14,8 +14,6 @@
 #include <time.h>
 
 #include "HttpRequest.hpp"
-#include "../meryem/Server.hpp"
-#include "../meryem/Location.hpp"
 
 class Server;
 class Location;
@@ -41,6 +39,7 @@ class HttpResponse
         std::string _buildFullPath();
         void        _matchLocation();                           
         bool        _isCgiFile(const std::string& path);
+        bool        _handleCgi(const std::string& fullPath);
 
     public:
         HttpResponse(HttpRequest req, Server& srv);

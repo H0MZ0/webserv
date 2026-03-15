@@ -19,8 +19,8 @@
 #include <ctime>
 
 #include "Server.hpp"
-#include "../SAID/HttpRequest.hpp"
-#include "../SAID/HttpResponse.hpp"
+#include "../http/HttpRequest.hpp"
+#include "../http/HttpResponse.hpp"
 
 class Server;
 class Location

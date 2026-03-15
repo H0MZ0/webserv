@@ -1,0 +1,48 @@
+NAME        = webserv
+
+CXX         = c++
+CXXFLAGS    = -Wall -Wextra -std=c++98 -I./src -I./src/cgi -I./src/http -I./src/server -I./src/config
+RM          = rm -f
+
+# --- Directories ---
+SRC_DIR     = src
+OBJ_DIR     = obj
+
+# --- Source Files ---
+# Add every .cpp file you guys created here
+SRCS        = $(SRC_DIR)/main.cpp \
+              $(SRC_DIR)/cgi/CGI.cpp \
+              $(SRC_DIR)/cgi/Session.cpp \
+              $(SRC_DIR)/http/HttpRequest.cpp \
+              $(SRC_DIR)/http/HttpResponse.cpp \
+              $(SRC_DIR)/server/Server.cpp \
+              $(SRC_DIR)/server/Location.cpp \
+              $(SRC_DIR)/config/ConfigFileParsing.cpp
+
+# --- Object Files ---
+OBJS        = $(patsubst $(SRC_DIR)/%.cpp, $(OBJ_DIR)/%.o, $(SRCS))
+
+# --- Rules ---
+
+all: $(NAME)
+
+$(NAME): $(OBJS)
+	$(CXX) $(CXXFLAGS) -o $(NAME) $(OBJS)
+	@echo "✅ $(NAME) compiled successfully!"
+
+# Rule to compile each .cpp file into the obj folder, preserving subdirectory structure
+$(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+clean:
+	$(RM) -r $(OBJ_DIR)
+	@echo "🧹 Objects cleaned!"
+
+fclean: clean
+	$(RM) $(NAME)
+	@echo "🧹 $(NAME) binary cleaned!"
+
+re: fclean all
+
+.PHONY: all clean fclean re

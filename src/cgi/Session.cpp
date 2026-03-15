@@ -1,4 +1,4 @@
-#include "../include/Session.hpp"
+#include "Session.hpp"
 #include <cstdlib>
 #include <cstdio>
 #include <sstream>
@@ -27,30 +27,43 @@ static std::string generateId() {
 // Look for an existing session cookie in the request.
 // If none found or expired, create a new session.
 // Returns the session ID.
-std::string Session::startSession(const Request& req) {
+std::string Session::startSession(const HttpRequest& req) {
     // Default lifetime if not set
     if (_lifetime == 0) _lifetime = 3600;
 
-    // Check for incoming session cookie
-    std::string cookieHeader = req.getHeader("cookie");
-    if (!cookieHeader.empty()) {
-        size_t pos = cookieHeader.find("SESSID=");
-        if (pos != std::string::npos) {
-            pos += 7;
-            size_t end = cookieHeader.find(';', pos);
-            std::string id = (end == std::string::npos)
-                             ? cookieHeader.substr(pos)
-                             : cookieHeader.substr(pos, end - pos);
-            if (exists(id))
-                return id;
-        }
-    }
+    std::string id = extractSessionId(req);
+    if (!id.empty() && exists(id))
+        return id;
 
     // New session
-    std::string id = generateId();
+    id = generateId();
     _sessions[id];   // empty map
     _expiry[id] = std::time(NULL) + _lifetime;
     return id;
+}
+
+std::string Session::extractSessionId(const HttpRequest& req) const {
+    const std::map<std::string, std::string>& headers = req.getHeaders();
+    std::map<std::string, std::string>::const_iterator headerIt = headers.find("cookie");
+    if (headerIt == headers.end())
+        return "";
+
+    std::string cookieHeader = headerIt->second;
+    size_t pos = cookieHeader.find("SESSID=");
+    if (pos == std::string::npos)
+        return "";
+
+    pos += 7;
+    size_t end = cookieHeader.find(';', pos);
+    if (end == std::string::npos)
+        return cookieHeader.substr(pos);
+    return cookieHeader.substr(pos, end - pos);
+}
+
+std::string Session::buildSetCookieHeader(const std::string& id) const {
+    std::ostringstream oss;
+    oss << "SESSID=" << id << "; Path=/; HttpOnly; Max-Age=" << _lifetime;
+    return oss.str();
 }
 
 void Session::set(const std::string& id, const std::string& key, const std::string& val) {
