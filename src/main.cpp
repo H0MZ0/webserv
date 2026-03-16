@@ -1,4 +1,4 @@
-#include "server/Server.hpp"
+#include "config/Server.hpp"
 
 class ClientInfo
 {
