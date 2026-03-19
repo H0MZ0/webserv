@@ -3,7 +3,6 @@
 class ClientInfo
 {
     public:
-    std::string path;
     HttpRequest req;
     int ServerIndex;
     time_t cltime;
@@ -65,9 +64,6 @@ void startConnection(std::vector<Server> &servers, std::vector<int> &ListenSocke
                         newcl.events = EPOLLIN;
                         epoll_ctl(fdepoll, EPOLL_CTL_ADD, client_fd, &newcl);
                         ClientInfo client;
-                        std::stringstream ss;
-                        ss << "/tmp/request_" << client_fd << ".txt";
-                        client.path = ss.str();
                         client.ServerIndex = is_server;
                         client.cltime = time(0);
                         map[client_fd] = client;
@@ -80,11 +76,6 @@ void startConnection(std::vector<Server> &servers, std::vector<int> &ListenSocke
                     map[events[i].data.fd].cltime = time(0);
                     if (bytes_read > 0)
                     {
-                        std::ofstream req((map[events[i].data.fd].path).c_str(), std::ios::app);
-                        if(!req.is_open())
-                            throw std::runtime_error("Can't open file to store request");
-                        req.write(buffer, bytes_read);
-                        req.close();
                         std::string chunk(buffer, bytes_read);
                         map[events[i].data.fd].req.feed(chunk);
                         if (map[events[i].data.fd].req.isFinished() || map[events[i].data.fd].req.hasError())
@@ -98,7 +89,6 @@ void startConnection(std::vector<Server> &servers, std::vector<int> &ListenSocke
                     else if(bytes_read == 0)
                     {
                         close(events[i].data.fd);
-                        std::remove(map[events[i].data.fd].path.c_str());
                         map.erase(events[i].data.fd);
                     }
                 }
@@ -109,7 +99,6 @@ void startConnection(std::vector<Server> &servers, std::vector<int> &ListenSocke
                 std::string final_response_string = response.buildResponse();
                 send(events[i].data.fd, final_response_string.c_str(), final_response_string.length(), 0);
                 close(events[i].data.fd);
-                std::remove(map[events[i].data.fd].path.c_str());
                 map.erase(events[i].data.fd);
             }
             i++;
@@ -120,7 +109,6 @@ void startConnection(std::vector<Server> &servers, std::vector<int> &ListenSocke
             if (time(NULL) - it->second.cltime > 10)
             {
                 close(it->first); 
-                std::remove(it->second.path.c_str()); 
                 map.erase(it++); 
             }
             else

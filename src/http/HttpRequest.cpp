@@ -70,6 +70,8 @@ void HttpRequest::_handleRequestLine(const std::string& line)
         return;
     }
 
+    u = _decodePercent(u);
+
     if (u.find("/../") != std::string::npos || (u.length() >= 3 && u.compare(u.length() - 3, 3, "/..") == 0)) 
     {
         _statusCode = 400; 
@@ -98,7 +100,7 @@ void HttpRequest::_handleRequestLine(const std::string& line)
     }
     
     _method = m; 
-    _uri = _decodePercent(u); 
+    _uri = u; 
     _httpversion = v;
     _state = HEADERS;
 }
