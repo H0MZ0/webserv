@@ -3,14 +3,30 @@
 #include <cstdio>
 #include <sstream>
 #include <ctime>
+#include <fstream>
 
 // ─── Session ID generation ───────────────────────────────────────────────────
 
 // Build a pseudo-random hex session ID (32 chars).
 // C++98 compatible — no <random>.
 static std::string generateId() {
+    std::ifstream urandom("/dev/urandom", std::ios::binary);
+    if (urandom) {
+        char buf[16];
+        urandom.read(buf, 16);
+        if (urandom.gcount() == 16) {
+            std::ostringstream oss;
+            for (int i = 0; i < 16; i++) {
+                char hex[3];
+                sprintf(hex, "%02x", (unsigned char)buf[i]);
+                oss << hex;
+            }
+            return oss.str();
+        }
+    }
+
     static bool seeded = false;
-    if (!seeded) { std::srand((unsigned)std::time(NULL)); seeded = true; }
+    if (!seeded) { std::srand((unsigned)std::time(NULL) ^ (unsigned)clock()); seeded = true; }
 
     std::ostringstream oss;
     for (int i = 0; i < 8; i++) {
@@ -50,14 +66,17 @@ std::string Session::extractSessionId(const HttpRequest& req) const {
 
     std::string cookieHeader = headerIt->second;
     size_t pos = cookieHeader.find("SESSID=");
-    if (pos == std::string::npos)
-        return "";
-
-    pos += 7;
-    size_t end = cookieHeader.find(';', pos);
-    if (end == std::string::npos)
-        return cookieHeader.substr(pos);
-    return cookieHeader.substr(pos, end - pos);
+    while (pos != std::string::npos) {
+        if (pos == 0 || cookieHeader[pos - 1] == ' ' || cookieHeader[pos - 1] == ';') {
+            pos += 7;
+            size_t end = cookieHeader.find(';', pos);
+            if (end == std::string::npos)
+                return cookieHeader.substr(pos);
+            return cookieHeader.substr(pos, end - pos);
+        }
+        pos = cookieHeader.find("SESSID=", pos + 1);
+    }
+    return "";
 }
 
 std::string Session::buildSetCookieHeader(const std::string& id) const {

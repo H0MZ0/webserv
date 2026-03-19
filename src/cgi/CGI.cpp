@@ -190,6 +190,12 @@ ssize_t CGI::writeBodyChunk() {
         _body.erase(0, bytes);
     else if (bytes == -1 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
         return 0;
+    else if (bytes == -1) {
+        // Fatal error (e.g., EPIPE)
+        close(_inputPipe[1]);
+        _inputPipe[1] = -1;
+        return -1;
+    }
     if (_body.empty()) {
         close(_inputPipe[1]);
         _inputPipe[1] = -1;
@@ -232,7 +238,7 @@ bool CGI::checkTimeout() {
 void CGI::killCGI() {
     if (_pid > 0) {
         kill(_pid, SIGKILL);
-        waitpid(_pid, NULL, 0);
+        waitpid(_pid, NULL, WNOHANG);
         _pid = -1;
     }
 }
@@ -244,7 +250,11 @@ void CGI::parseOutput() {
     size_t sep = _rawOutput.find("\r\n\r\n");
     size_t skip = 4;
     if (sep == std::string::npos) { sep = _rawOutput.find("\n\n"); skip = 2; }
-    if (sep == std::string::npos) return;
+    
+    if (sep == std::string::npos) {
+        _responseBody = _rawOutput;
+        return;
+    }
 
     std::string headerBlock = _rawOutput.substr(0, sep);
     _responseBody = _rawOutput.substr(sep + skip);
