@@ -98,8 +98,28 @@ void startConnection(std::vector<Server> &servers, std::vector<int> &ListenSocke
                 HttpResponse response(map[events[i].data.fd].req, servers[map[events[i].data.fd].ServerIndex]);
                 std::string final_response_string = response.buildResponse();
                 send(events[i].data.fd, final_response_string.c_str(), final_response_string.length(), 0);
-                close(events[i].data.fd);
-                map.erase(events[i].data.fd);
+                
+                bool keep_alive = true;
+                if (map[events[i].data.fd].req.getHttpVersion() == "HTTP/1.0") {
+                    keep_alive = false;
+                    if (map[events[i].data.fd].req.getHeaders().count("connection") && map[events[i].data.fd].req.getHeaders().at("connection") == "keep-alive")
+                        keep_alive = true;
+                } else {
+                    if (map[events[i].data.fd].req.getHeaders().count("connection") && map[events[i].data.fd].req.getHeaders().at("connection") == "close")
+                        keep_alive = false;
+                }
+
+                if (keep_alive) {
+                    map[events[i].data.fd].req.reset();
+                    map[events[i].data.fd].cltime = time(0);
+                    struct epoll_event ev;
+                    ev.events = EPOLLIN;
+                    ev.data.fd = events[i].data.fd;
+                    epoll_ctl(fdepoll, EPOLL_CTL_MOD, events[i].data.fd, &ev);
+                } else {
+                    close(events[i].data.fd);
+                    map.erase(events[i].data.fd);
+                }
             }
             i++;
         }
