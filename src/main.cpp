@@ -6,6 +6,13 @@ class ClientInfo
     HttpRequest req;
     int ServerIndex;
     time_t cltime;
+    
+    // Non-blocking response state
+    std::string response_buffer;
+    bool response_ready;
+    size_t bytes_sent;
+    
+    ClientInfo() : ServerIndex(-1), cltime(0), response_ready(false), bytes_sent(0) {}
 };
 
 void nonblocking(int fd)
@@ -95,28 +102,53 @@ void startConnection(std::vector<Server> &servers, std::vector<int> &ListenSocke
             }
             if (events[i].events & EPOLLOUT)
             {
-                HttpResponse response(map[events[i].data.fd].req, servers[map[events[i].data.fd].ServerIndex]);
-                std::string final_response_string = response.buildResponse();
-                send(events[i].data.fd, final_response_string.c_str(), final_response_string.length(), 0);
+                ClientInfo& client = map[events[i].data.fd];
                 
-                bool keep_alive = true;
-                if (map[events[i].data.fd].req.getHttpVersion() == "HTTP/1.0") {
-                    keep_alive = false;
-                    if (map[events[i].data.fd].req.getHeaders().count("connection") && map[events[i].data.fd].req.getHeaders().at("connection") == "keep-alive")
-                        keep_alive = true;
-                } else {
-                    if (map[events[i].data.fd].req.getHeaders().count("connection") && map[events[i].data.fd].req.getHeaders().at("connection") == "close")
-                        keep_alive = false;
+                if (!client.response_ready) {
+                    HttpResponse response(client.req, servers[client.ServerIndex]);
+                    client.response_buffer = response.buildResponse();
+                    client.response_ready = true;
+                    client.bytes_sent = 0;
+                }
+                
+                ssize_t s = send(events[i].data.fd, 
+                               client.response_buffer.c_str() + client.bytes_sent, 
+                               client.response_buffer.length() - client.bytes_sent, 
+                               MSG_NOSIGNAL); // Prevent SIGPIPE
+
+                if (s > 0) {
+                    client.bytes_sent += s;
                 }
 
-                if (keep_alive) {
-                    map[events[i].data.fd].req.reset();
-                    map[events[i].data.fd].cltime = time(0);
-                    struct epoll_event ev;
-                    ev.events = EPOLLIN;
-                    ev.data.fd = events[i].data.fd;
-                    epoll_ctl(fdepoll, EPOLL_CTL_MOD, events[i].data.fd, &ev);
-                } else {
+                // Check if completely sent
+                if (client.bytes_sent >= client.response_buffer.length()) {
+                    bool keep_alive = true;
+                    if (client.req.getHttpVersion() == "HTTP/1.0") {
+                        keep_alive = false;
+                        if (client.req.getHeaders().count("connection") && client.req.getHeaders().at("connection") == "keep-alive")
+                            keep_alive = true;
+                    } else {
+                        if (client.req.getHeaders().count("connection") && client.req.getHeaders().at("connection") == "close")
+                            keep_alive = false;
+                    }
+
+                    if (keep_alive) {
+                        client.req.reset();
+                        client.cltime = time(0);
+                        client.response_ready = false;
+                        client.bytes_sent = 0;
+                        client.response_buffer.clear();
+                        
+                        struct epoll_event ev;
+                        ev.events = EPOLLIN;
+                        ev.data.fd = events[i].data.fd;
+                        epoll_ctl(fdepoll, EPOLL_CTL_MOD, events[i].data.fd, &ev);
+                    } else {
+                        close(events[i].data.fd);
+                        map.erase(events[i].data.fd);
+                    }
+                } else if (s < 0 && (errno != EAGAIN && errno != EWOULDBLOCK)) {
+                    // Fatal send error (e.g. client disconnected)
                     close(events[i].data.fd);
                     map.erase(events[i].data.fd);
                 }
