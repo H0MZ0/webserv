@@ -1,6 +1,7 @@
 #include "HttpResponse.hpp"
-#include "Server.hpp"
-#include "Location.hpp"
+#include "../config/Server.hpp"
+#include "../config/Location.hpp"
+#include "../cgi/CGI.hpp"
 
 HttpResponse::HttpResponse(HttpRequest req, Server& srv) 
     : _request(req), _server(srv), _location(NULL), _statusCode(200) 
@@ -251,6 +252,66 @@ bool HttpResponse::_isCgiFile(const std::string& path)
     return (ext == ".py" || ext == ".sh" || ext == ".php" || ext == ".cgi");
 }
 
+//khelli hadi akhay said rah hiya li tkhadem 3la CGI, w hya li t3ayet 3la CGI class, w t3ayet 3la les methodes dyalha bach texecute lscript, w t9ra output, w tset headers w body f response
+bool HttpResponse::_handleCgi(const std::string& fullPath) 
+{
+    CGI cgi;
+    cgi.setScriptPath(fullPath);
+    cgi.setInterpreter(_location->getcgipass());
+    cgi.setRequestBody(_request.getBody());
+    cgi.buildEnvironment(_request, _server, *_location);
+
+    if (!cgi.startCGI()) {
+        _statusCode = 500;
+        return false;
+    }
+
+    // Write body to CGI
+    while (!cgi.isDone()) {
+        if (cgi.checkTimeout()) {
+            _statusCode = 504; // Gateway Timeout
+            return false;
+        }
+        
+        ssize_t bytesWritten = cgi.writeBodyChunk();
+        if (bytesWritten < 0) {
+            _statusCode = 500;
+            return false;
+        }
+
+        cgi.readOutputChunk();
+    }
+    
+    // Read any remaining output
+    while (cgi.readOutputChunk() > 0) {}
+
+    if (cgi.getExitStatus() != 0) {
+        _statusCode = 502; // Bad Gateway
+        return false;
+    }
+
+    cgi.parseOutput();
+    
+    // Set headers and body
+    std::map<std::string, std::string> cgiHeaders = cgi.getHeaders();
+    for (std::map<std::string, std::string>::const_iterator it = cgiHeaders.begin(); it != cgiHeaders.end(); ++it) {
+        if (it->first == "Content-Type") {
+            _contentType = it->second;
+        } else if (it->first == "Status") {
+            // Very simple status parsing: "200 OK"
+            _statusCode = atoi(it->second.c_str());
+        } else {
+            _headers[it->first] = it->second;
+        }
+    }
+    
+    _body = cgi.getOutput();
+    setContentLength(_body.length());
+    _statusCode = (_statusCode == 0) ? 200 : _statusCode;
+    
+    return true;
+}
+
 void HttpResponse::handleGet() 
 {
     std::string fullPath = _buildFullPath();
@@ -266,7 +327,7 @@ void HttpResponse::handleGet()
         /** If the file has a CGI extension (e.g., .py), handle it as CGI */
         if (_isCgiFile(fullPath)) 
         {
-            // _handleCgi(); 
+            _handleCgi(fullPath); 
             return;
         }
     }
@@ -334,8 +395,9 @@ void HttpResponse::handlePost()
 {
     // 1. Check if CGI is configured for this location and if the requested URI matches a CGI file
     if (_location != NULL && !_location->getcgipass().empty()) {
-        if (_isCgiFile(_request.getUri())) {
-            // _handleCgi(); 
+        std::string fullPath = _buildFullPath();
+        if (_isCgiFile(fullPath)) {
+            _handleCgi(fullPath); 
             return;
         }
     }
