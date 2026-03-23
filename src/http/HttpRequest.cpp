@@ -65,20 +65,11 @@ void HttpRequest::_handleRequestLine(const std::string& line)
 
     if (m != "GET" && m != "POST" && m != "DELETE") 
     {
-        _statusCode = 400; 
+        _statusCode = 501; 
         _state = ERROR; 
         return;
     }
 
-    u = _decodePercent(u);
-
-    if (u.find("/../") != std::string::npos || (u.length() >= 3 && u.compare(u.length() - 3, 3, "/..") == 0)) 
-    {
-        _statusCode = 400; 
-        _state = ERROR;
-        return;
-    }
-    
     if (u.compare(0, 7, "http://") == 0) 
     {
         size_t pos = u.find('/', 7);
@@ -98,10 +89,31 @@ void HttpRequest::_handleRequestLine(const std::string& line)
         _state = ERROR; 
         return;
     }
+
+    // Decode percent FIRST, then check for traversal
+    u = _decodePercent(u);
+
+    if (u.find("/../") != std::string::npos || (u.length() >= 3 && u.compare(u.length() - 3, 3, "/..") == 0)) 
+    {
+        _statusCode = 400; 
+        _state = ERROR;
+        return;
+    }
     
     _method = m; 
     _uri = u; 
     _httpversion = v;
+
+    // Split URI into path and query string
+    size_t qpos = _uri.find('?');
+    if (qpos != std::string::npos) {
+        _path = _uri.substr(0, qpos);
+        _queryString = _uri.substr(qpos + 1);
+    } else {
+        _path = _uri;
+        _queryString = "";
+    }
+
     _state = HEADERS;
 }
 
@@ -137,16 +149,18 @@ void HttpRequest::_parse()
                         _state = ERROR; 
                         _statusCode = 400;
                     } 
-                    else if (_headers.count("transfer-encoding") && _headers["transfer-encoding"].find("chunked") != std::string::npos)
+                    else if (_headers.count("transfer-encoding") 
+                             && toLower(_headers["transfer-encoding"]) == "chunked")
                     {
-                        _state = CHUNK_SIZE;
+                        _chunked = true;
+                        _state = CHUNKED_BODY;
                     }
                     else if (_headers.count("content-length")) 
                     {
                         _contentLength = std::strtoul(_headers["content-length"].c_str(), NULL, 10);
                         _state = (_contentLength > MAX_BODY_SIZE) ? ERROR : BODY;
                         if (_state == ERROR) 
-                        _statusCode = 400; // Payload Too Large
+                        _statusCode = 413; // Payload Too Large
                     } 
                     else if (_method == "POST") 
                     {
@@ -164,38 +178,6 @@ void HttpRequest::_parse()
                 }
             }
         }
-        else if (_state == CHUNK_SIZE)
-        {
-            size_t pos = _internalbuffer.find("\r\n");
-            if (pos == std::string::npos)
-                break;
-            std::string line = _internalbuffer.substr(0, pos);
-            _internalbuffer.erase(0, pos + 2);
-            
-            char *endptr;
-            _currentChunkSize = std::strtoul(line.c_str(), &endptr, 16);
-            if (*endptr != '\0' && *endptr != '\r' && *endptr != ' ' && *endptr != ';') {
-                _state = ERROR;
-                _statusCode = 400;
-            } else if (_currentChunkSize == 0) {
-                _state = DONE; // Actually need to consume the final \r\n, but simplified for now
-            } else {
-                _state = CHUNK_DATA;
-            }
-        }
-        else if (_state == CHUNK_DATA)
-        {
-            if (_internalbuffer.size() < _currentChunkSize + 2) // +2 for \r\n
-                break;
-            _body += _internalbuffer.substr(0, _currentChunkSize);
-            _internalbuffer.erase(0, _currentChunkSize + 2); // Consume data and \r\n
-            if (_body.size() > MAX_BODY_SIZE) {
-                _state = ERROR;
-                _statusCode = 413;
-            } else {
-                _state = CHUNK_SIZE;
-            }
-        }
         else if (_state == BODY) 
         {
             if (_internalbuffer.size() < _contentLength) break;
@@ -203,21 +185,59 @@ void HttpRequest::_parse()
             _internalbuffer.erase(0, _contentLength);
             _state = DONE;
         }
+        else if (_state == CHUNKED_BODY)
+        {
+            _parseChunkedBody();
+            break;
+        }
     }
 }
 
-void HttpRequest::reset()
+void HttpRequest::_parseChunkedBody()
 {
-    _internalbuffer.clear();
-    _method.clear();
-    _uri.clear();
-    _httpversion.clear();
-    _body.clear();
-    _headers.clear();
-    _contentLength = 0;
-    _statusCode = 200;
-    _state = REQUEST_LINE;
-    _currentChunkSize = 0;
+    while (_state == CHUNKED_BODY)
+    {
+        // Find the chunk-size line
+        size_t pos = _internalbuffer.find("\r\n");
+        if (pos == std::string::npos)
+            return; // need more data
+
+        std::string sizeLine = _internalbuffer.substr(0, pos);
+        char *endptr = NULL;
+        unsigned long chunkSize = std::strtoul(sizeLine.c_str(), &endptr, 16);
+
+        if (endptr == sizeLine.c_str())
+        {
+            _statusCode = 400;
+            _state = ERROR;
+            return;
+        }
+
+        if (chunkSize == 0)
+        {
+            // Terminal chunk: consume "0\r\n\r\n"
+            if (_internalbuffer.size() < pos + 4)
+                return; // need more data for trailing CRLF
+            _internalbuffer.erase(0, pos + 4);
+            _contentLength = _body.size();
+            _state = DONE;
+            return;
+        }
+
+        // Need: sizeLine + CRLF + chunkData + CRLF
+        if (_internalbuffer.size() < pos + 2 + chunkSize + 2)
+            return; // need more data
+
+        _body.append(_internalbuffer, pos + 2, chunkSize);
+        _internalbuffer.erase(0, pos + 2 + chunkSize + 2);
+
+        if (_body.size() > MAX_BODY_SIZE)
+        {
+            _statusCode = 413;
+            _state = ERROR;
+            return;
+        }
+    }
 }
 
 bool HttpRequest::feed(const std::string &data) 

@@ -14,28 +14,31 @@ class HttpRequest {
     private :
         std::string _internalbuffer;
         std::string _method, _uri, _httpversion, _body;
+        std::string _path, _queryString;
         std::map<std::string, std::string> _headers;
         size_t      _contentLength;
-        int         _statusCode; 
+        int         _statusCode;
+        bool        _chunked;
 
-        enum State { REQUEST_LINE, HEADERS, BODY, CHUNK_SIZE, CHUNK_DATA, DONE, ERROR } _state;
-        size_t      _currentChunkSize;
+        enum State { REQUEST_LINE, HEADERS, BODY, CHUNKED_BODY, DONE, ERROR } _state;
 
         static const size_t MAX_HEADER_SIZE = 8192; // 8KB
-        static const size_t MAX_BODY_SIZE = 10485760; // 10MB ً
+        static const size_t MAX_BODY_SIZE = 10485760; // 10MB
 
         void _parse();
         void _handleRequestLine(const std::string& line);
         void _handleHeader(const std::string& line);
-        std::string _decodePercent(std::string uri); //  URI
+        void _parseChunkedBody();
+        std::string _decodePercent(std::string uri);
 
     public :
-        HttpRequest() : _contentLength(0), _statusCode(200), _state(REQUEST_LINE), _currentChunkSize(0) {}
+        HttpRequest() : _contentLength(0), _statusCode(200), _chunked(false), _state(REQUEST_LINE) {}
         bool feed(const std::string &data); 
-        void reset();
         
         const std::string& getMethod() const { return _method; }
         const std::string& getUri() const { return _uri; };
+        const std::string& getPath() const { return _path; };
+        const std::string& getQueryString() const { return _queryString; };
         int getStatusCode() const { return _statusCode; };
         const std::string& getHttpVersion() const { return _httpversion; };
         const std::map<std::string, std::string>& getHeaders() const { return _headers; };

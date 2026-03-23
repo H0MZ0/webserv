@@ -1,7 +1,4 @@
 #include "HttpResponse.hpp"
-#include "../config/Server.hpp"
-#include "../config/Location.hpp"
-#include "../cgi/CGI.hpp"
 
 HttpResponse::HttpResponse(HttpRequest req, Server& srv) 
     : _request(req), _server(srv), _location(NULL), _statusCode(200) 
@@ -12,7 +9,7 @@ HttpResponse::HttpResponse(HttpRequest req, Server& srv)
 }
 
 void HttpResponse::_matchLocation() {
-    std::string uri = _request.getUri();
+    std::string uri = _request.getPath();
     std::vector<Location>& locations = _server.getlocation();
     size_t maxLength = 0;
 
@@ -56,11 +53,19 @@ void HttpResponse::setContentType(const std::string& path)
 
     std::map<std::string, std::string> Types;
     Types["html"] = "text/html";
+    Types["htm"]  = "text/html";
     Types["css"]  = "text/css";
     Types["js"]   = "application/javascript";
     Types["jpg"]  = "image/jpeg";
     Types["jpeg"] = "image/jpeg";
     Types["png"]  = "image/png";
+    Types["gif"]  = "image/gif";
+    Types["svg"]  = "image/svg+xml";
+    Types["ico"]  = "image/x-icon";
+    Types["json"] = "application/json";
+    Types["xml"]  = "application/xml";
+    Types["pdf"]  = "application/pdf";
+    Types["mp4"]  = "video/mp4";
     Types["txt"]  = "text/plain";
 
     if (Types.count(ext))
@@ -78,7 +83,7 @@ std::string getCurrentDate() {
     return std::string(buffer);
 }
 
-void HttpResponse::setContentLength(int value)
+void HttpResponse::setContentLength(size_t value)
 {
     std::stringstream ss;
     ss << value;
@@ -117,7 +122,7 @@ std::string HttpResponse::_buildFullPath()
         root = _location->getroot();
     else 
         root = _server.getroot();
-    fullPath = root + _request.getUri();
+    fullPath = root + _request.getPath();
     return fullPath;
 }
 
@@ -137,21 +142,34 @@ bool HttpResponse::_isMethodAllowed(const std::string& method) {
     return false;
 }
 
-// توليد صفحة Autoindex (Directory Listing) 
+static std::string escapeHtml(const std::string& s) {
+    std::string out;
+    for (size_t i = 0; i < s.size(); ++i) {
+        switch (s[i]) {
+            case '&':  out += "&amp;";  break;
+            case '<':  out += "&lt;";   break;
+            case '>':  out += "&gt;";   break;
+            case '"': out += "&quot;"; break;
+            case '\'': out += "&#39;";  break;
+            default:   out += s[i];
+        }
+    }
+    return out;
+}
+
 std::string HttpResponse::_generateAutoindex(const std::string& directoryPath) 
 {
     DIR* dir = opendir(directoryPath.c_str());
     if (!dir) 
         return "";
-    //Start building HTML: Add Tab title and main Header using Request URI
-    std::string html = "<html><head><title>Index of " + _request.getUri() + "</title></head><body>";
-    html += "<h1>Index of " + _request.getUri() + "</h1><hr><ul>";
+    std::string safeUri = escapeHtml(_request.getUri());
+    std::string html = "<html><head><title>Index of " + safeUri + "</title></head><body>";
+    html += "<h1>Index of " + safeUri + "</h1><hr><ul>";
 
-    //Create a list item with a link; append "/" if the entry is a directory
     struct dirent* entry;
     while ((entry = readdir(dir)) != NULL) 
     {
-        std::string name = entry->d_name;
+        std::string name = escapeHtml(entry->d_name);
         html += "<li><a href=\"" + name + (entry->d_type == DT_DIR ? "/" : "") + "\">" + name + "</a></li>";
     }
     closedir(dir);
@@ -222,15 +240,19 @@ void HttpResponse::_loadErrorPage()
 {
     setreasonPhrase();
 
-
+    int savedStatus = _statusCode;
     std::string errorPath = _server.getroot() + _server.geterrorpage(); 
 
-    if (!errorPath.empty() && access(errorPath.c_str(), R_OK) == 0) 
+    if (!_server.geterrorpage().empty() && access(errorPath.c_str(), R_OK) == 0) 
     {
         readfile(errorPath); 
         
-        if (_statusCode != 500 && _statusCode != 403)
+        if (_statusCode == savedStatus)
+        {
+            _contentType = "text/html";
             return;
+        }
+        _statusCode = savedStatus;
     }
     //NO Custom Error Page or Failed to Load: Generate a Simple Default Error Page
     _body = "<html><body style='text-align:center;'>";
@@ -252,73 +274,13 @@ bool HttpResponse::_isCgiFile(const std::string& path)
     return (ext == ".py" || ext == ".sh" || ext == ".php" || ext == ".cgi");
 }
 
-//khelli hadi akhay said rah hiya li tkhadem 3la CGI, w hya li t3ayet 3la CGI class, w t3ayet 3la les methodes dyalha bach texecute lscript, w t9ra output, w tset headers w body f response
-bool HttpResponse::_handleCgi(const std::string& fullPath) 
-{
-    CGI cgi;
-    cgi.setScriptPath(fullPath);
-    cgi.setInterpreter(_location->getcgipass());
-    cgi.setRequestBody(_request.getBody());
-    cgi.buildEnvironment(_request, _server, *_location);
-
-    if (!cgi.startCGI()) {
-        _statusCode = 500;
-        return false;
-    }
-
-    // Write body to CGI
-    while (!cgi.isDone()) {
-        if (cgi.checkTimeout()) {
-            _statusCode = 504; // Gateway Timeout
-            return false;
-        }
-        
-        ssize_t bytesWritten = cgi.writeBodyChunk();
-        if (bytesWritten < 0) {
-            _statusCode = 500;
-            return false;
-        }
-
-        cgi.readOutputChunk();
-    }
-    
-    // Read any remaining output
-    while (cgi.readOutputChunk() > 0) {}
-
-    if (cgi.getExitStatus() != 0) {
-        _statusCode = 502; // Bad Gateway
-        return false;
-    }
-
-    cgi.parseOutput();
-    
-    // Set headers and body
-    std::map<std::string, std::string> cgiHeaders = cgi.getHeaders();
-    for (std::map<std::string, std::string>::const_iterator it = cgiHeaders.begin(); it != cgiHeaders.end(); ++it) {
-        if (it->first == "Content-Type") {
-            _contentType = it->second;
-        } else if (it->first == "Status") {
-            // Very simple status parsing: "200 OK"
-            _statusCode = atoi(it->second.c_str());
-        } else {
-            _headers[it->first] = it->second;
-        }
-    }
-    
-    _body = cgi.getOutput();
-    setContentLength(_body.length());
-    _statusCode = (_statusCode == 0) ? 200 : _statusCode;
-    
-    return true;
-}
-
 void HttpResponse::handleGet() 
 {
     std::string fullPath = _buildFullPath();
     struct stat fileInfo;
 
     if (stat(fullPath.c_str(), &fileInfo) != 0) {
-        _statusCode = 404; // الملف غير موجود
+        _statusCode = 404; 
         return;
     }
 
@@ -327,16 +289,28 @@ void HttpResponse::handleGet()
         /** If the file has a CGI extension (e.g., .py), handle it as CGI */
         if (_isCgiFile(fullPath)) 
         {
-            _handleCgi(fullPath); 
+            // _handleCgi(); 
             return;
         }
     }
     if (S_ISDIR(fileInfo.st_mode)) 
     {
+        // Redirect /dir to /dir/ if missing trailing slash
+        std::string reqPath = _request.getPath();
+        if (reqPath[reqPath.length() - 1] != '/') {
+            _statusCode = 301;
+            std::string redirectTarget = reqPath + "/";
+            if (!_request.getQueryString().empty())
+                redirectTarget += "?" + _request.getQueryString();
+            _headers["Location"] = redirectTarget;
+            _body = "";
+            setContentLength(0);
+            return;
+        }
 
         std::vector<std::string> indices;
-        
-        if (_location != NULL) 
+
+        if (_location != NULL && !_location->getindex().empty()) 
         {
             /** Use the index list defined in the specific Location block */
             indices = _location->getindex();
@@ -395,9 +369,8 @@ void HttpResponse::handlePost()
 {
     // 1. Check if CGI is configured for this location and if the requested URI matches a CGI file
     if (_location != NULL && !_location->getcgipass().empty()) {
-        std::string fullPath = _buildFullPath();
-        if (_isCgiFile(fullPath)) {
-            _handleCgi(fullPath); 
+        if (_isCgiFile(_request.getPath())) {
+            // _handleCgi(); 
             return;
         }
     }
@@ -411,10 +384,15 @@ void HttpResponse::handlePost()
     if (_location != NULL && !_location->getuploadstore().empty()) 
         uploadDir = _location->getuploadstore();
     else 
-        uploadDir = "./www/uploads";
+    {
+        uploadDir = _server.getroot();
+        if (!uploadDir.empty() && uploadDir[uploadDir.length() - 1] != '/')
+            uploadDir += "/";
+        uploadDir += "uploads";
+    }
 
     /** 3. Extract Filename from URI and construct the full destination path */
-    std::string fileName = _request.getUri().substr(_request.getUri().find_last_of("/") + 1);
+    std::string fileName = _request.getPath().substr(_request.getPath().find_last_of("/") + 1);
     std::string fullPath = uploadDir + "/" + fileName;
 
     /** 4. File Operation: Open file in binary mode for writing */
@@ -501,6 +479,8 @@ std::string HttpResponse::buildResponse()
     {
         _statusCode = _location->getredirection().first; 
         _headers["Location"] = _location->getredirection().second;
+        _body = "";
+        setContentLength(0);
         return generateFinalResponse();
     }
 
