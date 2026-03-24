@@ -254,12 +254,131 @@ void HttpResponse::_loadErrorPage()
         }
         _statusCode = savedStatus;
     }
-    //NO Custom Error Page or Failed to Load: Generate a Simple Default Error Page
-    _body = "<html><body style='text-align:center;'>";
-    _body += "<h1>Error " + _statusMap[_statusCode] + "</h1>";
-    _body += "<p>The server encountered an issue while processing your request.</p>";
-    _body += "<hr><small>MyWebserv/1.0</small></body></html>";
     
+    // Generate modern professional error page
+    std::stringstream ss;
+    std::string statusCode;
+    std::stringstream codeStream;
+    codeStream << _statusCode;
+    statusCode = codeStream.str();
+    
+    std::string reasonPhrase = "Unknown Error";
+    if (_statusMap.find(_statusCode) != _statusMap.end()) {
+        reasonPhrase = _statusMap[_statusCode];
+    }
+    
+    // Determine user-friendly message based on status code
+    std::string userMessage;
+    if (_statusCode == 400) {
+        userMessage = "The request you made is invalid or malformed. Please check your input and try again.";
+    } else if (_statusCode == 401) {
+        userMessage = "You need to authenticate to access this resource.";
+    } else if (_statusCode == 403) {
+        userMessage = "You don't have permission to access this resource.";
+    } else if (_statusCode == 404) {
+        userMessage = "The page or resource you requested could not be found.";
+    } else if (_statusCode == 405) {
+        userMessage = "The HTTP method used is not allowed for this resource.";
+    } else if (_statusCode == 413) {
+        userMessage = "The request payload is too large. Please reduce the size and try again.";
+    } else if (_statusCode == 500) {
+        userMessage = "An internal server error occurred. Please try again later.";
+    } else if (_statusCode == 501) {
+        userMessage = "This functionality is not implemented on the server.";
+    } else if (_statusCode == 502) {
+        userMessage = "The server received an invalid response from an upstream server.";
+    } else if (_statusCode == 503) {
+        userMessage = "The server is temporarily unavailable. Please try again later.";
+    } else {
+        userMessage = "An error occurred while processing your request.";
+    }
+    
+    ss << "<!DOCTYPE html>\n"
+       << "<html lang=\"en\">\n"
+       << "<head>\n"
+       << "    <meta charset=\"UTF-8\">\n"
+       << "    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n"
+       << "    <title>" << statusCode << " " << reasonPhrase << "</title>\n"
+       << "    <style>\n"
+       << "        * {\n"
+       << "            margin: 0;\n"
+       << "            padding: 0;\n"
+       << "            box-sizing: border-box;\n"
+       << "        }\n"
+       << "        body {\n"
+       << "            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;\n"
+       << "            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);\n"
+       << "            min-height: 100vh;\n"
+       << "            display: flex;\n"
+       << "            align-items: center;\n"
+       << "            justify-content: center;\n"
+       << "            padding: 20px;\n"
+       << "        }\n"
+       << "        .container {\n"
+       << "            background: white;\n"
+       << "            border-radius: 10px;\n"
+       << "            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);\n"
+       << "            padding: 60px 40px;\n"
+       << "            max-width: 600px;\n"
+       << "            text-align: center;\n"
+       << "        }\n"
+       << "        .status-code {\n"
+       << "            font-size: 120px;\n"
+       << "            font-weight: 700;\n"
+       << "            color: #667eea;\n"
+       << "            margin-bottom: 20px;\n"
+       << "            line-height: 1;\n"
+       << "        }\n"
+       << "        .status-text {\n"
+       << "            font-size: 32px;\n"
+       << "            font-weight: 600;\n"
+       << "            color: #333;\n"
+       << "            margin-bottom: 20px;\n"
+       << "        }\n"
+       << "        .message {\n"
+       << "            font-size: 16px;\n"
+       << "            color: #666;\n"
+       << "            line-height: 1.6;\n"
+       << "            margin-bottom: 40px;\n"
+       << "        }\n"
+       << "        .action-button {\n"
+       << "            display: inline-block;\n"
+       << "            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);\n"
+       << "            color: white;\n"
+       << "            padding: 12px 40px;\n"
+       << "            text-decoration: none;\n"
+       << "            border-radius: 5px;\n"
+       << "            font-weight: 600;\n"
+       << "            font-size: 16px;\n"
+       << "            transition: transform 0.2s, box-shadow 0.2s;\n"
+       << "        }\n"
+       << "        .action-button:hover {\n"
+       << "            transform: translateY(-2px);\n"
+       << "            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);\n"
+       << "        }\n"
+       << "        .footer {\n"
+       << "            margin-top: 40px;\n"
+       << "            font-size: 12px;\n"
+       << "            color: #999;\n"
+       << "            border-top: 1px solid #eee;\n"
+       << "            padding-top: 20px;\n"
+       << "        }\n"
+       << "    </style>\n"
+       << "</head>\n"
+       << "<body>\n"
+       << "    <div class=\"container\">\n"
+       << "        <div class=\"status-code\">" << statusCode << "</div>\n"
+       << "        <div class=\"status-text\">" << reasonPhrase << "</div>\n"
+       << "        <p class=\"message\">" << userMessage << "</p>\n"
+       << "        <a href=\"/\" class=\"action-button\">Back to Home</a>\n"
+       << "        <div class=\"footer\">\n"
+       << "            <p>Webserv v1.0</p>\n"
+       << "        </div>\n"
+       << "    </div>\n"
+       << "</body>\n"
+       << "</html>";
+    
+    _body = ss.str();
     _contentType = "text/html";
     setContentLength(_body.length());
 }
@@ -270,7 +389,6 @@ bool HttpResponse::_isCgiFile(const std::string& path)
     if (pos == std::string::npos) return false;
     
     std::string ext = path.substr(pos);
-    /** Check if extension matches common CGI extensions */
     return (ext == ".py" || ext == ".sh" || ext == ".php" || ext == ".cgi");
 }
 
@@ -286,7 +404,6 @@ void HttpResponse::handleGet()
 
     if (_location != NULL && !_location->getcgipass().empty()) 
     {
-        /** If the file has a CGI extension (e.g., .py), handle it as CGI */
         if (_isCgiFile(fullPath)) 
         {
             // _handleCgi(); 
@@ -311,23 +428,15 @@ void HttpResponse::handleGet()
         std::vector<std::string> indices;
 
         if (_location != NULL && !_location->getindex().empty()) 
-        {
-            /** Use the index list defined in the specific Location block */
             indices = _location->getindex();
-        } 
         else 
-        {
-            /** Fallback to the global Server index list if no Location matches */
             indices = _server.getindex();
-        }
 
         bool indexFound = false;
 
-        /** 3. Iterate through the potential index files */
         for (size_t i = 0; i < indices.size(); ++i) 
         {
             
-            /** Construct the path: Ensure there's a '/' between directory and filename */
             std::string indexPath = fullPath;
             if (fullPath[fullPath.length() - 1] != '/') 
             {
@@ -335,16 +444,14 @@ void HttpResponse::handleGet()
             }
             indexPath += indices[i];
 
-            /** 4. Check if the index file exists and is readable */
             if (access(indexPath.c_str(), R_OK) == 0) 
             {
-                readfile(indexPath);      /** Load content into _body */
-                setContentType(indexPath); /** Determine MIME type (e.g., text/html) */
+                readfile(indexPath);     
+                setContentType(indexPath); 
                 indexFound = true;
-                break;                    /** Stop searching once a valid index is found */
+                break;                   
             }
-    }
-    // 5. If no index file is found, check if autoindex is enabled for this location
+        }
         if (!indexFound) 
         {
             if (_location && _location->getautoindex()) 
@@ -358,7 +465,8 @@ void HttpResponse::handleGet()
                 _statusCode = 403;
             }
         }
-    } else 
+    } 
+    else 
     {
         readfile(fullPath);
         setContentType(fullPath);
@@ -467,14 +575,12 @@ std::string HttpResponse::generateFinalResponse()
 
 std::string HttpResponse::buildResponse() 
 {
-    // 0. If the request itself had a parse error, return error immediately
     if (_request.hasError()) {
         _statusCode = _request.getStatusCode();
         _loadErrorPage();
         return generateFinalResponse();
     }
 
-    // check for redirection
     if (_location != NULL && _location->getredirection().first != 0) 
     {
         _statusCode = _location->getredirection().first; 
@@ -484,12 +590,10 @@ std::string HttpResponse::buildResponse()
         return generateFinalResponse();
     }
 
-    /** 2. Check if the HTTP Method is allowed for this specific route */
     if (!_isMethodAllowed(_request.getMethod())) {
-        _statusCode = 405; // Method Not Allowed
+        _statusCode = 405; 
     } 
     else {
-        /** 3. Route to the appropriate handler based on the Method */
         if (_request.getMethod() == "GET") 
             handleGet();
         else if (_request.getMethod() == "POST") 
@@ -497,13 +601,17 @@ std::string HttpResponse::buildResponse()
         else if (_request.getMethod() == "DELETE") 
             handleDelete();
         else
-            _statusCode = 501; // Not Implemented for other methods
+            _statusCode = 501;
     }
 
-    /** 4. Error Handling: If any stage set a status >= 400, load the error page */
     if (_statusCode >= 400) 
         _loadErrorPage();
 
-    /** 5. Final Step: Convert the response object into a raw HTTP string */
     return generateFinalResponse();
 }
+
+//notes
+// check all questions i need to ansewr about my part
+// what i do and why i do (all parts of the code)
+// must convert the body in sstream to handle binary data (images, pdfs, etc.) and avoid corruption
+// check if there is a way to splait this file to multiple smaller files (e.g., separate CGI handling, autoindex generation, etc.) for better organization and maintainability

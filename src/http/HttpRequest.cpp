@@ -90,7 +90,6 @@ void HttpRequest::_handleRequestLine(const std::string& line)
         return;
     }
 
-    // Decode percent FIRST, then check for traversal
     u = _decodePercent(u);
 
     if (u.find("/../") != std::string::npos || (u.length() >= 3 && u.compare(u.length() - 3, 3, "/..") == 0)) 
@@ -104,7 +103,6 @@ void HttpRequest::_handleRequestLine(const std::string& line)
     _uri = u; 
     _httpversion = v;
 
-    // Split URI into path and query string
     size_t qpos = _uri.find('?');
     if (qpos != std::string::npos) {
         _path = _uri.substr(0, qpos);
@@ -197,10 +195,9 @@ void HttpRequest::_parseChunkedBody()
 {
     while (_state == CHUNKED_BODY)
     {
-        // Find the chunk-size line
         size_t pos = _internalbuffer.find("\r\n");
         if (pos == std::string::npos)
-            return; // need more data
+            return;
 
         std::string sizeLine = _internalbuffer.substr(0, pos);
         char *endptr = NULL;
