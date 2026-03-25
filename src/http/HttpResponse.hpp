@@ -9,16 +9,19 @@
 #include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
-#include <dirent.h> 
 #include <stdlib.h>
 #include <time.h>
 
 #include "HttpRequest.hpp"
 #include "../config/Server.hpp"
 #include "../config/Location.hpp"
+#include "FileUtils.hpp"
 
 class Server;
 class Location;
+class GetHandler;
+class PostHandler;
+class DeleteHandler;
 
 class HttpResponse 
 {
@@ -36,11 +39,8 @@ class HttpResponse
         std::string _contentLength;
 
         bool        _isMethodAllowed(const std::string& method);
-        void        _loadErrorPage();                             
-        std::string _generateAutoindex(const std::string& path); 
-        std::string _buildFullPath();
-        void        _matchLocation();                           
-        bool        _isCgiFile(const std::string& path);
+        void        _loadErrorPage();
+        void        _matchLocation();
 
     public:
         HttpResponse(HttpRequest req, Server& srv);

@@ -3,11 +3,12 @@ NAME = parser_test
 CXX = c++
 CXXFLAGS = -Wall -Wextra -Werror -std=c++98 -fsanitize=address -I../config
 
-SRCS = main.cpp HttpRequest.cpp HttpResponse.cpp \
+SRCS = main.cpp HttpRequest.cpp HttpResponse.cpp FileUtils.cpp \
+       GetHandler.cpp PostHandler.cpp DeleteHandler.cpp \
        ../config/ConfigFileParsing.cpp ../config/Server.cpp ../config/Location.cpp
 
 OBJS = $(SRCS:.cpp=.o)
-HEADERS = HttpRequest.hpp HttpResponse.hpp ../config/Server.hpp ../config/Location.hpp
+HEADERS = HttpRequest.hpp HttpResponse.hpp FileUtils.hpp GetHandler.hpp PostHandler.hpp DeleteHandler.hpp ../config/Server.hpp ../config/Location.hpp
 
 all: $(NAME)
 
