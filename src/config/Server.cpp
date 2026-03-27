@@ -155,10 +155,7 @@ void Server::parsLocation(std::vector<std::string> &token, size_t &i)
         else if (token[i] == "cgi_pass")
             loc.parsCgiPass(token, i);
         else
-        {
-            std::cout << token[i] << "\n\n\n\n";
             throw std::runtime_error("Unexpected directive in location: " + token[i]);
-        }
     }
     if (i >= token.size() || token[i] != "}")
         throw std::runtime_error("Expected '}' to close location block");
@@ -166,37 +163,46 @@ void Server::parsLocation(std::vector<std::string> &token, size_t &i)
     if (isValid)
         location.push_back(loc);
 }
-//-----------------------------------------
+
+
 int& Server::getport()
 {
     return port;
 }
+
 std::string& Server::gethost()
 {
     return host;
 }
+
 std::string& Server::getservername()
 {
     return serverName;
 }
+
 std::string& Server::getroot()
 {
     return root;
 }
+
 unsigned long& Server::getmaxBody()
 {
     return max_body;
 }
+
 std::vector<std::string>& Server::getindex()
 {
     return index;
 }
+
 std::vector<Location>& Server::getlocation()
 {
     return location;
 }
+
 std::string& Server::geterrorpage()
 {
     return errorPage;
 }
+
 

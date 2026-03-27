@@ -1,6 +1,12 @@
 #include "Location.hpp"
 
-Location::Location()  : autoindex(false) {}
+Location::Location() : path(""), root(""), uploadStore(""), cgiPass(""), autoindex(false) 
+{
+    redirection.first = 0;
+    redirection.second = "";
+    allowMethods.push_back("GET");
+}
+
 bool Location::parsPath(std::vector<std::string> &token, size_t &i, Server& server)
 {
     bool result = true;
@@ -44,6 +50,7 @@ void Location::parsAllowMethods(std::vector<std::string> &token, size_t &i)
     i++;
     if (i >= token.size())
         throw std::runtime_error("Expected HTTP method");
+    allowMethods.clear();
     while (i < token.size() && token[i] != ";")
     {
         if (token[i] != "GET" && token[i] != "POST" && token[i] != "DELETE")
@@ -138,32 +145,37 @@ void Location::parsCgiPass(std::vector<std::string> &token, size_t &i)
         throw std::runtime_error("Expected ';' after cgi_pass");
     i++; 
 }
-//-------------------------------------------------------------
+
 std::string& Location::getpath()
 {
-    // std::cout << path << "\n*********\n";
     return path;
 }
+
 std::string& Location::getroot()
 {
     return root;
 }
+
 std::string& Location::getuploadstore()
 {
     return uploadStore; 
 }
+
 std::string& Location::getcgipass()
 {
     return cgiPass;
 }
+
 std::vector<std::string>& Location::getallowmethods()
 {
     return allowMethods;
 }
+
 std::vector<std::string>& Location::getindex()
 {
     return index;
 }
+
 std::pair<int, std::string>& Location::getredirection()
 {
     return redirection;
@@ -172,4 +184,12 @@ std::pair<int, std::string>& Location::getredirection()
 bool &Location::getautoindex()
 {
     return autoindex;
+}
+
+void Location::fillDefaults(Server& server)
+{
+    if (root.empty())
+        root = server.getroot();
+    if (index.empty())
+        index = server.getindex();
 }

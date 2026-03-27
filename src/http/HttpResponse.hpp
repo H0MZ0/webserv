@@ -9,19 +9,16 @@
 #include <sstream>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <dirent.h> 
 #include <stdlib.h>
 #include <time.h>
 
 #include "HttpRequest.hpp"
-#include "../config/Server.hpp"
-#include "../config/Location.hpp"
-#include "FileUtils.hpp"
+#include "../config/Server.hpp"   // Make sure this path matches your folders
+#include "../config/Location.hpp" // Make sure this path matches your folders
 
 class Server;
 class Location;
-class GetHandler;
-class PostHandler;
-class DeleteHandler;
 
 class HttpResponse 
 {
@@ -37,10 +34,16 @@ class HttpResponse
         std::map<int, std::string>         _statusMap;
         std::string _contentType;
         std::string _contentLength;
+        
+        // This remembers the path of large files so we can send them piece by piece
+        std::string responseFilePath; 
 
         bool        _isMethodAllowed(const std::string& method);
-        void        _loadErrorPage();
-        void        _matchLocation();
+        void        _loadErrorPage();                             
+        std::string _generateAutoindex(const std::string& path); 
+        std::string _buildFullPath();
+        void        _matchLocation();                           
+        bool        _isCgiFile(const std::string& path);
 
     public:
         HttpResponse(HttpRequest req, Server& srv);
@@ -49,7 +52,7 @@ class HttpResponse
         void setreasonPhrase();
         void fill_statusmap();
         void setContentType(const std::string& path);
-        void setContentLength(size_t value);
+        void setContentLength(size_t value); // Changed to size_t to match the .cpp file
         
         void readfile(std::string& path);
         void handleGet();    
@@ -58,6 +61,7 @@ class HttpResponse
 
         std::string buildResponse();
         std::string generateFinalResponse();
+        std::string getResponseFilePath() const;
 };
 
 #endif

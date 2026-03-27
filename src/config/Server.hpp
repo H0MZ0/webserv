@@ -6,34 +6,32 @@ class Location;
 class Server
 {
     private:
-        int port;
-        std::string host;
-        std::string root;
-        std::string serverName;
-        unsigned long max_body;
+        std::string              host;
+        std::string              root;
+        std::string              serverName;
+        std::string              errorPage;
+        int                      port;
+        unsigned long            max_body;
         std::vector<std::string> index;
-        std::vector<Location> location;
-        std::string errorPage;//need more handl
+        std::vector<Location>    location;
     public:
         Server();
-        int& getport();
-        std::string& gethost();
-        std::string& getservername();
-        std::string& getroot();
-        unsigned long& getmaxBody();
+        int&                      getport();
+        std::string&              gethost();
+        std::string&              getservername();
+        std::string&              getroot();
+        unsigned long&            getmaxBody();
         std::vector<std::string>& getindex();
-        std::vector<Location>& getlocation();
-        std::string& geterrorpage();
-        void    parsPort(std::vector<std::string> &token, size_t &i, std::vector<Server> &servers);
-        void    parsHost(std::vector<std::string> &token, size_t &i);
-        void    parsServerName(std::vector<std::string> &token, size_t &i);
-        void    parsRoot(std::vector<std::string> &token, size_t &i);
-        void    parsErrorPage(std::vector<std::string> &token, size_t &i);
-        void    parsMaxBody(std::vector<std::string> &token, size_t &i);
-        void    parsIndex(std::vector<std::string> &token, size_t &i);
-        void    parsLocation(std::vector<std::string> &token, size_t &i);
-
-
+        std::vector<Location>&    getlocation();
+        std::string&              geterrorpage();
+        void                      parsPort(std::vector<std::string> &token, size_t &i, std::vector<Server> &servers);
+        void                      parsHost(std::vector<std::string> &token, size_t &i);
+        void                      parsServerName(std::vector<std::string> &token, size_t &i);
+        void                      parsRoot(std::vector<std::string> &token, size_t &i);
+        void                      parsErrorPage(std::vector<std::string> &token, size_t &i);
+        void                      parsMaxBody(std::vector<std::string> &token, size_t &i);
+        void                      parsIndex(std::vector<std::string> &token, size_t &i);
+        void                      parsLocation(std::vector<std::string> &token, size_t &i);
 };
 
 #endif

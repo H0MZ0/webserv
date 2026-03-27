@@ -1,18 +1,20 @@
 #include "HttpResponse.hpp"
-#include "GetHandler.hpp"
-#include "PostHandler.hpp"
-#include "DeleteHandler.hpp"
+#include <cstdio>
 
 HttpResponse::HttpResponse(HttpRequest req, Server& srv) 
-    : _request(req), _server(srv), _location(NULL), _statusCode(200) 
-    {
-    
+    : _request(req), _server(srv), _location(NULL), _statusCode(200)
+{
     fill_statusmap();
     _matchLocation(); 
 }
 
+std::string HttpResponse::getResponseFilePath() const
+{
+    return responseFilePath;
+}
+
 void HttpResponse::_matchLocation() {
-    std::string uri = _request.getPath();
+    std::string uri = _request.getUri();
     std::vector<Location>& locations = _server.getlocation();
     size_t maxLength = 0;
 
@@ -77,13 +79,53 @@ void HttpResponse::setContentType(const std::string& path)
         _contentType = "application/octet-stream"; 
 }
 
-std::string getCurrentDate() {
-    char buffer[100];
-    time_t now = time(0);
-    struct tm *gmt = gmtime(&now);
+std::string HttpResponse::_buildFullPath() 
+{
+    std::string root;
+    std::string fullPath;
+
+    if (_location != NULL && !_location->getroot().empty()) 
+        root = _location->getroot();
+    else 
+        root = _server.getroot();
+    fullPath = root + _request.getUri();
+    return fullPath;
+}
+
+bool HttpResponse::_isMethodAllowed(const std::string& method) {
+
+    if (!_location) 
+        return true;
+
+    std::vector<std::string>& allowed = _location->getallowmethods();
+    if (allowed.empty()) 
+        return true;
+    for (size_t i = 0; i < allowed.size(); ++i) 
+    {
+        if (allowed[i] == method) 
+            return true; 
+    }
+    return false;
+}
+
+std::string HttpResponse::_generateAutoindex(const std::string& directoryPath) 
+{
+    DIR* dir = opendir(directoryPath.c_str());
+    if (!dir) 
+        return "";
     
-    strftime(buffer, sizeof(buffer), "%a, %d %b %Y %H:%M:%S GMT", gmt);
-    return std::string(buffer);
+    std::string html = "<html><head><title>Index of " + _request.getUri() + "</title></head><body>";
+    html += "<h1>Index of " + _request.getUri() + "</h1><hr><ul>";
+
+    struct dirent* entry;
+    while ((entry = readdir(dir)) != NULL) 
+    {
+        std::string name = entry->d_name;
+        html += "<li><a href=\"" + name + (entry->d_type == DT_DIR ? "/" : "") + "\">" + name + "</a></li>";
+    }
+    closedir(dir);
+    html += "</ul><hr></body></html>";
+    return html;
 }
 
 void HttpResponse::setContentLength(size_t value)
@@ -92,8 +134,6 @@ void HttpResponse::setContentLength(size_t value)
     ss << value;
     _contentLength = ss.str();
 }
-
-
 
 void HttpResponse::fill_statusmap()
 {
@@ -116,74 +156,83 @@ void HttpResponse::fill_statusmap()
     _statusMap[503] = "Service Unavailable";
 }
 
-bool HttpResponse::_isMethodAllowed(const std::string& method) {
-
-    if (!_location) 
-        return true;
-
-    std::vector<std::string>& allowed = _location->getallowmethods();
-    if (allowed.empty()) 
-        return true;
-    for (size_t i = 0; i < allowed.size(); ++i) 
-    {
-        if (allowed[i] == method) 
-            return true; // Match found: the method is authorized
-    }
-    return false;
-}
-
 void HttpResponse::readfile(std::string& path)
 {
-    // Use binary-safe file reading
-    FileUtils::readFileBinary(path, _body, _statusCode);
-    
-    // Update content length
-    std::stringstream ss;
-    ss << _body.length();
-    _contentLength = ss.str();
-    
-    // Handle error page placeholders
-    if (_statusCode >= 400) 
+    if (access(path.c_str(), F_OK) == -1) 
     {
+        _statusCode = 404;
+        return;
+    }
+    if (access(path.c_str(), R_OK) == -1) 
+    {
+        _statusCode = 403;
+        return;
+    }
+
+    // If it is an error page, we read the text to change the numbers inside it
+    if (this->_statusCode >= 400) 
+    {
+        std::ifstream file(path.c_str(), std::ios::binary); 
+        if(!file.is_open()) {
+            this->_statusCode = 500;
+            return;
+        }
+        std::stringstream buffer;
+        buffer << file.rdbuf();
+        this->_body = buffer.str();
+
         std::string codePlaceholder = "{{STATUS_CODE}}";
         size_t posCode = _body.find(codePlaceholder);
-        if (posCode != std::string::npos) 
-        {
-            std::stringstream ss_code;
-            ss_code << _statusCode;
-            _body.replace(posCode, codePlaceholder.length(), ss_code.str());
+        if (posCode != std::string::npos) {
+            std::stringstream ss;
+            ss << _statusCode;
+            _body.replace(posCode, codePlaceholder.length(), ss.str());
         }
 
         std::string phrasePlaceholder = "{{REASON_PHRASE}}";
         size_t posPhrase = _body.find(phrasePlaceholder);
-        if (posPhrase != std::string::npos) 
-        {
+        if (posPhrase != std::string::npos) {
             _body.replace(posPhrase, phrasePlaceholder.length(), _statusMap[_statusCode]);
+        }
+
+        std::stringstream ss_len;
+        ss_len << _body.length();
+        this->_contentLength = ss_len.str();
+        file.close(); 
+    }
+    else 
+    {
+        // For normal files (images, videos), we just save the path and leave the text empty
+        struct stat fileStat;
+        if (stat(path.c_str(), &fileStat) == 0) 
+        {
+            std::stringstream ss;
+            ss << fileStat.st_size;
+            this->_contentLength = ss.str();
+            
+            this->responseFilePath = path; 
+            this->_body = ""; 
+        }
+        else 
+        {
+            this->_statusCode = 500;
         }
     }
 }
-
 
 void HttpResponse::_loadErrorPage() 
 {
     setreasonPhrase();
 
-    int savedStatus = _statusCode;
     std::string errorPath = _server.getroot() + _server.geterrorpage(); 
 
-    if (!_server.geterrorpage().empty() && access(errorPath.c_str(), R_OK) == 0) 
+    if (!errorPath.empty() && access(errorPath.c_str(), R_OK) == 0) 
     {
         readfile(errorPath); 
-        
-        if (_statusCode == savedStatus)
-        {
-            _contentType = "text/html";
+        if (_statusCode != 500 && _statusCode != 403)
             return;
-        }
-        _statusCode = savedStatus;
     }
     
-    // Generate modern professional error page
     std::stringstream ss;
     std::string statusCode;
     std::stringstream codeStream;
@@ -195,113 +244,23 @@ void HttpResponse::_loadErrorPage()
         reasonPhrase = _statusMap[_statusCode];
     }
     
-    // Determine user-friendly message based on status code
-    std::string userMessage;
-    if (_statusCode == 400) {
-        userMessage = "The request you made is invalid or malformed. Please check your input and try again.";
-    } else if (_statusCode == 401) {
-        userMessage = "You need to authenticate to access this resource.";
-    } else if (_statusCode == 403) {
-        userMessage = "You don't have permission to access this resource.";
-    } else if (_statusCode == 404) {
-        userMessage = "The page or resource you requested could not be found.";
-    } else if (_statusCode == 405) {
-        userMessage = "The HTTP method used is not allowed for this resource.";
-    } else if (_statusCode == 413) {
-        userMessage = "The request payload is too large. Please reduce the size and try again.";
-    } else if (_statusCode == 500) {
-        userMessage = "An internal server error occurred. Please try again later.";
-    } else if (_statusCode == 501) {
-        userMessage = "This functionality is not implemented on the server.";
-    } else if (_statusCode == 502) {
-        userMessage = "The server received an invalid response from an upstream server.";
-    } else if (_statusCode == 503) {
-        userMessage = "The server is temporarily unavailable. Please try again later.";
-    } else {
-        userMessage = "An error occurred while processing your request.";
-    }
-    
     ss << "<!DOCTYPE html>\n"
        << "<html lang=\"en\">\n"
        << "<head>\n"
        << "    <meta charset=\"UTF-8\">\n"
-       << "    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n"
        << "    <title>" << statusCode << " " << reasonPhrase << "</title>\n"
        << "    <style>\n"
-       << "        * {\n"
-       << "            margin: 0;\n"
-       << "            padding: 0;\n"
-       << "            box-sizing: border-box;\n"
-       << "        }\n"
-       << "        body {\n"
-       << "            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;\n"
-       << "            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);\n"
-       << "            min-height: 100vh;\n"
-       << "            display: flex;\n"
-       << "            align-items: center;\n"
-       << "            justify-content: center;\n"
-       << "            padding: 20px;\n"
-       << "        }\n"
-       << "        .container {\n"
-       << "            background: white;\n"
-       << "            border-radius: 10px;\n"
-       << "            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);\n"
-       << "            padding: 60px 40px;\n"
-       << "            max-width: 600px;\n"
-       << "            text-align: center;\n"
-       << "        }\n"
-       << "        .status-code {\n"
-       << "            font-size: 120px;\n"
-       << "            font-weight: 700;\n"
-       << "            color: #667eea;\n"
-       << "            margin-bottom: 20px;\n"
-       << "            line-height: 1;\n"
-       << "        }\n"
-       << "        .status-text {\n"
-       << "            font-size: 32px;\n"
-       << "            font-weight: 600;\n"
-       << "            color: #333;\n"
-       << "            margin-bottom: 20px;\n"
-       << "        }\n"
-       << "        .message {\n"
-       << "            font-size: 16px;\n"
-       << "            color: #666;\n"
-       << "            line-height: 1.6;\n"
-       << "            margin-bottom: 40px;\n"
-       << "        }\n"
-       << "        .action-button {\n"
-       << "            display: inline-block;\n"
-       << "            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);\n"
-       << "            color: white;\n"
-       << "            padding: 12px 40px;\n"
-       << "            text-decoration: none;\n"
-       << "            border-radius: 5px;\n"
-       << "            font-weight: 600;\n"
-       << "            font-size: 16px;\n"
-       << "            transition: transform 0.2s, box-shadow 0.2s;\n"
-       << "        }\n"
-       << "        .action-button:hover {\n"
-       << "            transform: translateY(-2px);\n"
-       << "            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);\n"
-       << "        }\n"
-       << "        .footer {\n"
-       << "            margin-top: 40px;\n"
-       << "            font-size: 12px;\n"
-       << "            color: #999;\n"
-       << "            border-top: 1px solid #eee;\n"
-       << "            padding-top: 20px;\n"
-       << "        }\n"
+       << "        body { font-family: sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; display: flex; align-items: center; justify-content: center; }\n"
+       << "        .container { background: white; border-radius: 10px; padding: 60px 40px; text-align: center; }\n"
+       << "        .status-code { font-size: 120px; font-weight: 700; color: #667eea; }\n"
+       << "        .status-text { font-size: 32px; color: #333; }\n"
        << "    </style>\n"
        << "</head>\n"
        << "<body>\n"
        << "    <div class=\"container\">\n"
        << "        <div class=\"status-code\">" << statusCode << "</div>\n"
        << "        <div class=\"status-text\">" << reasonPhrase << "</div>\n"
-       << "        <p class=\"message\">" << userMessage << "</p>\n"
-       << "        <a href=\"/\" class=\"action-button\">Back to Home</a>\n"
-       << "        <div class=\"footer\">\n"
-       << "            <p>Webserv v1.0</p>\n"
-       << "        </div>\n"
+       << "        <p>An error occurred while processing your request.</p>\n"
        << "    </div>\n"
        << "</body>\n"
        << "</html>";
@@ -311,45 +270,162 @@ void HttpResponse::_loadErrorPage()
     setContentLength(_body.length());
 }
 
+bool HttpResponse::_isCgiFile(const std::string& path) 
+{
+    size_t pos = path.find_last_of(".");
+    if (pos == std::string::npos) return false;
+    
+    std::string ext = path.substr(pos);
+    return (ext == ".py" || ext == ".sh" || ext == ".php" || ext == ".cgi");
+}
 
 void HttpResponse::handleGet() 
 {
-    GetHandler handler(_request, _server, _location, _statusCode, _body, _contentType);
-    handler.handle();
+    std::string fullPath = _buildFullPath();
+    struct stat fileInfo;
+
+    if (stat(fullPath.c_str(), &fileInfo) != 0) {
+        _statusCode = 404; 
+        return;
+    }
+
+    if (_location != NULL && !_location->getcgipass().empty()) 
+    {
+        if (_isCgiFile(fullPath)) 
+        {
+            return;
+        }
+    }
     
-    // Handle redirect location header if status is 301
-    if (_statusCode == 301) {
-        std::string redirectTarget = _request.getPath() + "/";
-        if (!_request.getQueryString().empty())
-            redirectTarget += "?" + _request.getQueryString();
-        _headers["Location"] = redirectTarget;
+    if (S_ISDIR(fileInfo.st_mode)) 
+    {
+        std::vector<std::string> indices;
+        
+        if (_location != NULL) 
+            indices = _location->getindex();
+        else 
+            indices = _server.getindex();
+
+        bool indexFound = false;
+
+        for (size_t i = 0; i < indices.size(); ++i) 
+        {
+            std::string indexPath = fullPath;
+            if (fullPath[fullPath.length() - 1] != '/') 
+                indexPath += "/";
+            indexPath += indices[i];
+
+            if (access(indexPath.c_str(), R_OK) == 0) 
+            {
+                readfile(indexPath);      
+                setContentType(indexPath); 
+                indexFound = true;
+                break;                    
+            }
+        }
+        
+        if (!indexFound) 
+        {
+            if (_location && _location->getautoindex()) 
+            {
+                _body = _generateAutoindex(fullPath);
+                _statusCode = 200;
+                _contentType = "text/html";
+                setContentLength(_body.length());
+            } else 
+            {
+                _statusCode = 403;
+            }
+        }
+    } else 
+    {
+        readfile(fullPath);
+        setContentType(fullPath);
     }
 }
 
 void HttpResponse::handlePost() 
 {
-    // Delegate to PostHandler
-    PostHandler handler(_request, _server, _location, _statusCode, _body, _contentType);
-    handler.handle();
-}
+    if (_location != NULL && !_location->getcgipass().empty()) {
+        if (_isCgiFile(_request.getUri())) {
+            return;
+        }
+    }
+    if (_request.getBody().length() > _server.getmaxBody()) 
+    {
+        _statusCode = 413; 
+        return;
+    }
 
+    std::string uploadDir;
+    if (_location != NULL && !_location->getuploadstore().empty()) 
+        uploadDir = _location->getuploadstore();
+    else 
+        uploadDir = "./www/uploads";
+
+    std::string fileName = _request.getUri().substr(_request.getUri().find_last_of("/") + 1);
+    std::string fullPath = uploadDir + "/" + fileName;
+
+    std::ofstream file(fullPath.c_str(), std::ios::out | std::ios::binary);
+    if (!file.is_open()) 
+    { 
+        _statusCode = 500; 
+        return; 
+    }
+
+    file.write(_request.getBody().c_str(), _request.getBody().length());
+    file.close();
+    
+    _statusCode = 201; 
+    _body = "<html><body><h1>File Created Successfully!</h1></body></html>";
+    _contentType = "text/html";
+    setContentLength(_body.length());
+}
 
 void HttpResponse::handleDelete() 
 {
-    // Delegate to DeleteHandler
-    DeleteHandler handler(_request, _server, _location, _statusCode, _body);
-    handler.handle();
+    std::string fullPath = _buildFullPath();
+    struct stat fileInfo;
+
+    if (stat(fullPath.c_str(), &fileInfo) != 0) 
+    { 
+        _statusCode = 404; 
+        return; 
+    }
+
+    if (S_ISDIR(fileInfo.st_mode)) 
+    { 
+        _statusCode = 403; 
+        return; 
+    } 
+
+    if (std::remove(fullPath.c_str()) == 0) 
+    {
+        _statusCode = 204;
+        _body = "";
+        setContentLength(0);
+    }
+    else 
+        _statusCode = 500;
 }
 
 std::string HttpResponse::generateFinalResponse()
 {
     setreasonPhrase();
-    sethttpversion(_request.getHttpVersion().empty() ? "HTTP/1.1" : _request.getHttpVersion());
+    
+    char buffer[100];
+    time_t now = time(0);
+    struct tm *gmt = gmtime(&now);
+    strftime(buffer, sizeof(buffer), "%a, %d %b %Y %H:%M:%S GMT", gmt);
+    std::string currentDate = std::string(buffer);
+
+    std::string httpVer = _request.getHttpVersion().empty() ? "HTTP/1.1" : _request.getHttpVersion();
+    sethttpversion(httpVer);
 
     std::stringstream res;
     res << _httpversion << " " << _statusCode << " " << _reasonPhrase << "\r\n";
 
-    _headers["Date"] = getCurrentDate(); 
+    _headers["Date"] = currentDate; 
     _headers["Server"] = "MyWebserv/1.0";
     _headers["Content-Type"] = _contentType.empty() ? "text/html" : _contentType;
     _headers["Content-Length"] = _contentLength;
@@ -374,8 +450,6 @@ std::string HttpResponse::buildResponse()
     {
         _statusCode = _location->getredirection().first; 
         _headers["Location"] = _location->getredirection().second;
-        _body = "";
-        setContentLength(0);
         return generateFinalResponse();
     }
 
@@ -390,7 +464,7 @@ std::string HttpResponse::buildResponse()
         else if (_request.getMethod() == "DELETE") 
             handleDelete();
         else
-            _statusCode = 501;
+            _statusCode = 501; 
     }
 
     if (_statusCode >= 400) 

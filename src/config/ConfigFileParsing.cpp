@@ -1,9 +1,24 @@
 #include "Server.hpp"
 
+void    checkLocation(Server& server)
+{
+    if (server.getlocation().empty())
+    {
+        Location defaultLoc;
+        defaultLoc.getpath() = "/";
+        server.getlocation().push_back(defaultLoc);
+    }
+    std::vector<Location>& locs = server.getlocation();
+    for (size_t k = 0; k < locs.size(); ++k)
+    {
+        locs[k].fillDefaults(server);
+    }
+}
+
 void    parServerContent(std::vector<std::string> &token, size_t &i, std::vector<Server> &servers)
 {
-    if(token[i] != "{")
-        throw std::runtime_error("Exepted {");
+    if(i >= token.size() || token[i] != "{")
+        throw std::runtime_error("Expected {");
     i++;
     Server server;
     while(i < token.size() && token[i] != "}")
@@ -25,17 +40,11 @@ void    parServerContent(std::vector<std::string> &token, size_t &i, std::vector
         else if(token[i] == "location")
             server.parsLocation(token, i);
         else
-            throw std::runtime_error("Unnexepted element");
+            throw std::runtime_error("Unexpected element: " + token[i]);
     }
     if(i >= token.size() || token[i] != "}")
-        throw std::runtime_error("Exepted }");
-    if (server.getlocation().empty())
-    {
-        Location defaultLoc;
-        defaultLoc.getpath() = "/";
-        defaultLoc.getallowmethods().push_back("GET");
-        server.getlocation().push_back(defaultLoc);
-    }
+        throw std::runtime_error("Expected }");        
+    checkLocation(server);
     i++;
     servers.push_back(server); 
 }
@@ -43,11 +52,13 @@ void    parServerContent(std::vector<std::string> &token, size_t &i, std::vector
 void    parServer(std::vector<std::string> &token, std::vector<Server> &servers)
 {
     size_t i = 0;
-    while(i < token.size() && i < 1000)
+    while(i < token.size())
     {
         if(token[i] == "server")
         {
             i++;
+            if(i >= token.size())
+                throw std::runtime_error("Unexpected end of file after 'server' block declaration");
             parServerContent(token, i, servers);
         }
         else
@@ -55,10 +66,9 @@ void    parServer(std::vector<std::string> &token, std::vector<Server> &servers)
     }
 }
 
-void    tokenFile(std::string file, std::vector<std::string> &token)
+void    tokenFile(std::string& file, std::vector<std::string> &token)
 {
     size_t i = 0;
-    int j = -1;
 
     while(i < file.length())
     {
@@ -73,11 +83,8 @@ void    tokenFile(std::string file, std::vector<std::string> &token)
             if(i == 0 || file[i - 1] == 32 || (file[i - 1] >= 9 && file[i - 1] <= 13)
                 || file[i - 1] == '}' || file[i - 1] == ';' || file[i - 1] == '{'
                     || file[i] == ';' || file[i] == '{' || file[i] == '}')
-            {
                 token.push_back("");
-                j++;
-            }
-            token[j] += file[i];
+            token.back() += file[i];
         }
         i++;
     }
@@ -88,16 +95,13 @@ void parsingConfigFile(std::string path, std::vector<Server> &servers)
 {
     std::ifstream ifile(path.c_str());
     std::vector<std::string> token;
-    char c;
     std::string file;
 
     if(!ifile.is_open())
-    {
-        std::cout << "can't open file !";
-        return ;
-    }
-    while(ifile.read(&c, 1))
-        file += c;
+        throw (std::runtime_error("can't open Config file \"" + path + "\""));
+    std::stringstream buffer;
+    buffer << ifile.rdbuf();
+    file = buffer.str();
     tokenFile(file, token);
     parServer(token, servers);
     if (servers.empty())
@@ -105,7 +109,6 @@ void parsingConfigFile(std::string path, std::vector<Server> &servers)
         Server defaultServer;
         Location defaultLoc; 
         defaultLoc.getpath() = "/";
-        defaultLoc.getallowmethods().push_back("GET");
         defaultServer.getlocation().push_back(defaultLoc); 
         servers.push_back(defaultServer);
     }
