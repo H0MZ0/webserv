@@ -117,39 +117,6 @@ void closeClient(int fd, std::map<int, ClientInfo>& map)
     map.erase(fd);
 }
 
-void finishClientTask(std::map<int, ClientInfo>& map, int fd, int fdepoll)
-{
-    ClientInfo &client = map[fd];
-    bool keep_alive = true;
-    
-    if (client.req.getHttpVersion() == "HTTP/1.0") {
-        keep_alive = false;
-        if (client.req.getHeaders().count("connection") && client.req.getHeaders().at("connection") == "keep-alive")
-            keep_alive = true;
-    } else {
-        if (client.req.getHeaders().count("connection") && client.req.getHeaders().at("connection") == "close")
-            keep_alive = false;
-    }
-
-    if (keep_alive) {
-        logSuccess("Task finished. Keeping line open for user " + intToString(fd));
-        std::remove(client.path.c_str()); 
-        
-        client.req = HttpRequest(); 
-        client.headers.clear();
-        client.body_path.clear();
-        client.resp_read = 0;
-        client.cltime = time(0);
-        
-        struct epoll_event ev;
-        ev.events = EPOLLIN;
-        ev.data.fd = fd;
-        epoll_ctl(fdepoll, EPOLL_CTL_MOD, fd, &ev);
-    } else {
-        logClose("Task finished. Closing line for user " + intToString(fd));
-        closeClient(fd, map);
-    }
-}
 
 void handleNewConnection(std::map<int, ClientInfo>& map, int fdepoll, int fd, int is_server)
 {
@@ -259,14 +226,14 @@ void sendHeaders(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
     }
 }
 
-void sendBodyChunk(std::map<int, ClientInfo>& map, int fd, ClientInfo &client, int fdepoll)
-{
+void sendBodyChunk(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
+{    
     size_t offset = client.resp_read - client.headers.length();   
     std::ifstream file(client.body_path.c_str(), std::ios::in | std::ios::binary);
     
     if (!file.is_open())
     {
-        logError("Cannot find the heavy file: " + client.body_path + " (ID: " + intToString(fd) + ")");
+        logError("Cannot find the file: " + client.body_path + " (ID: " + intToString(fd) + ")");
         closeClient(fd, map);
         return;
     }
@@ -286,7 +253,7 @@ void sendBodyChunk(std::map<int, ClientInfo>& map, int fd, ClientInfo &client, i
         }
         else if (b_sent < 0 && errno != EAGAIN && errno != EWOULDBLOCK)
         {
-            logError("Failed sending piece of the heavy file (ID: " + intToString(fd) + ")");
+            logError("Failed sending piece of the file (ID: " + intToString(fd) + ")");
             file.close();
             closeClient(fd, map);
         }
@@ -294,21 +261,24 @@ void sendBodyChunk(std::map<int, ClientInfo>& map, int fd, ClientInfo &client, i
     else 
     {
         file.close();
-        finishClientTask(map, fd, fdepoll); 
+        logClose("Task finished. Closing line for user " + intToString(fd));
+        closeClient(fd, map);
     }
 }
 
-void handleClientWrite(std::map<int, ClientInfo>& map, int fd, int fdepoll)
+void handleClientWrite(std::map<int, ClientInfo>& map, int fd)
 {
     ClientInfo &client = map[fd];
 
     if (client.resp_read < client.headers.length())
         sendHeaders(map, fd, client);
     else if (!client.body_path.empty())
-        sendBodyChunk(map, fd, client, fdepoll);
+        sendBodyChunk(map, fd, client);
     else
     {
-        finishClientTask(map, fd, fdepoll); 
+        // No body to send, we are done sending headers. Close for HTTP/1.0.
+        logClose("Task finished (no body). Closing line for user " + intToString(fd));
+        closeClient(fd, map); 
     }
 }
 
@@ -384,7 +354,7 @@ void startConnection(std::vector<Server> &servers, std::vector<int> &ListenSocke
             }
             if ((events[i].events & EPOLLOUT) && map.find(current_fd) != map.end())
             {
-                handleClientWrite(map, current_fd, fdepoll); 
+                handleClientWrite(map, current_fd); 
             }
         }
         checkTimeouts(map);
@@ -466,7 +436,6 @@ int main(int ac, char **av)
         }
         catch (const std::exception &e)
         {
-            // Now this will be the ONLY place that prints the critical failure message!
             logError("Critical issue: " + std::string(e.what()));
             return 1;
         }

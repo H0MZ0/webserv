@@ -28,7 +28,7 @@ class Location
         std::string path;
         std::string root;
         std::string uploadStore;
-        std::string cgiPass;
+        std::map<std::string, std::string> cgiPass;
         std::vector<std::string> allowMethods;
         std::vector<std::string> index;
         std::pair<int, std::string> redirection;
@@ -38,7 +38,7 @@ class Location
         std::string& getpath();
         std::string& getroot();
         std::string& getuploadstore();
-        std::string& getcgipass();
+        std::map<std::string, std::string>& getcgipass();
         std::vector<std::string>& getallowmethods();
         std::vector<std::string>& getindex();
         std::pair<int, std::string>& getredirection();

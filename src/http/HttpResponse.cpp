@@ -409,33 +409,44 @@ void HttpResponse::handleDelete()
         _statusCode = 500;
 }
 
+static std::string intToString(long long num)
+{
+    std::stringstream ss;
+    ss << num;
+    return ss.str();
+}
 std::string HttpResponse::generateFinalResponse()
 {
+    // 1. Ensure the reason phrase (e.g., "OK", "Not Found") is always set
     setreasonPhrase();
+
+    // Force HTTP/1.0 for all responses
+    _httpversion = "HTTP/1.0"; 
     
-    char buffer[100];
-    time_t now = time(0);
-    struct tm *gmt = gmtime(&now);
-    strftime(buffer, sizeof(buffer), "%a, %d %b %Y %H:%M:%S GMT", gmt);
-    std::string currentDate = std::string(buffer);
-
-    std::string httpVer = _request.getHttpVersion().empty() ? "HTTP/1.1" : _request.getHttpVersion();
-    sethttpversion(httpVer);
-
-    std::stringstream res;
-    res << _httpversion << " " << _statusCode << " " << _reasonPhrase << "\r\n";
-
-    _headers["Date"] = currentDate; 
-    _headers["Server"] = "MyWebserv/1.0";
-    _headers["Content-Type"] = _contentType.empty() ? "text/html" : _contentType;
-    _headers["Content-Length"] = _contentLength;
-
+    std::string response = _httpversion + " " + intToString(_statusCode) + " " + _reasonPhrase + "\r\n";
+    
+    // Add standard headers
+    if (!_contentType.empty())
+        response += "Content-Type: " + _contentType + "\r\n";
+    if (!_contentLength.empty())
+        response += "Content-Length: " + _contentLength + "\r\n";
+    
+    // 2. Loop through and add any custom headers (like 'Location' for redirects)
     for (std::map<std::string, std::string>::iterator it = _headers.begin(); it != _headers.end(); ++it) {
-        res << it->first << ": " << it->second << "\r\n";
+        response += it->first + ": " + it->second + "\r\n";
+    }
+
+    // HTTP/1.0 requires connections to be closed after the response
+    response += "Connection: close\r\n";
+    
+    response += "\r\n"; // End of headers
+    
+    // 3. Append the in-memory body (for autoindex, error pages, etc.)
+    if (!_body.empty()) {
+        response += _body;
     }
     
-    res << "\r\n" << _body;  
-    return res.str();
+    return response;
 }
 
 std::string HttpResponse::buildResponse() 

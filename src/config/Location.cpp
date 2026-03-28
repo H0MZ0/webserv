@@ -1,10 +1,11 @@
 #include "Location.hpp"
 
-Location::Location() : path(""), root(""), uploadStore(""), cgiPass(""), autoindex(false) 
+Location::Location() : path(""), root(""), uploadStore(""), autoindex(false) 
 {
     redirection.first = 0;
     redirection.second = "";
     allowMethods.push_back("GET");
+    // cgiPass.push_back("");
 }
 
 bool Location::parsPath(std::vector<std::string> &token, size_t &i, Server& server)
@@ -134,16 +135,20 @@ void Location::parsUploadStore(std::vector<std::string> &token, size_t &i)
     i++; 
 }
 
+
 void Location::parsCgiPass(std::vector<std::string> &token, size_t &i)
 {
     i++;
-    if (i >= token.size())
-        throw std::runtime_error("Expected CGI handler path");
-    cgiPass = token[i];
+    if (i >= token.size() || token[i] == ";")
+        throw std::runtime_error("Expected CGI file extension (e.g., .php)");
+    i++;
+    if (i >= token.size() || token[i] == ";")
+        throw std::runtime_error("Expected CGI handler executable path");    
+    cgiPass[token[i - 1]] = token[i];
     i++;
     if (i >= token.size() || token[i] != ";")
         throw std::runtime_error("Expected ';' after cgi_pass");
-    i++; 
+    i++;
 }
 
 std::string& Location::getpath()
@@ -161,7 +166,7 @@ std::string& Location::getuploadstore()
     return uploadStore; 
 }
 
-std::string& Location::getcgipass()
+std::map<std::string, std::string>& Location::getcgipass()
 {
     return cgiPass;
 }
