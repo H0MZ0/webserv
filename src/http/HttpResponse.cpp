@@ -403,6 +403,46 @@ void HttpResponse::handlePost()
 
     std::string fileName = _request.getPath().substr(_request.getPath().find_last_of("/") + 1);
     if (fileName.empty() || fileName == " ") fileName = "uploaded_file.bin";
+    
+    std::string fileData = _request.getBody();
+
+    // Parse multipart/form-data
+    std::map<std::string, std::string> headers = _request.getHeaders();
+    std::map<std::string, std::string>::const_iterator it = headers.find("content-type");
+    if (it != headers.end() && it->second.find("multipart/form-data") != std::string::npos) {
+        size_t bPos = it->second.find("boundary=");
+        if (bPos != std::string::npos) {
+            std::string boundary = "--" + it->second.substr(bPos + 9);
+            size_t startBoundary = fileData.find(boundary);
+            if (startBoundary != std::string::npos) {
+                size_t headerEnd = fileData.find("\r\n\r\n", startBoundary);
+                if (headerEnd != std::string::npos) {
+                    std::string partHeaders = fileData.substr(startBoundary, headerEnd - startBoundary);
+                    
+                    // Extract real filename from part headers
+                    size_t fnPos = partHeaders.find("filename=\"");
+                    if (fnPos != std::string::npos) {
+                        size_t fnEnd = partHeaders.find("\"", fnPos + 10);
+                        if (fnEnd != std::string::npos) {
+                            std::string extractedName = partHeaders.substr(fnPos + 10, fnEnd - fnPos - 10);
+                            if (!extractedName.empty()) {
+                                fileName = extractedName;
+                            }
+                        }
+                    }
+
+                    // Extract the pure binary data chunk
+                    size_t dataStart = headerEnd + 4;
+                    // Find the end boundary to trim trailing data
+                    size_t dataEnd = fileData.find("\r\n" + boundary, dataStart);
+                    if (dataEnd != std::string::npos) {
+                        fileData = fileData.substr(dataStart, dataEnd - dataStart);
+                    }
+                }
+            }
+        }
+    }
+
     std::string fullPath = uploadDir + "/" + fileName;
 
     std::ofstream file(fullPath.c_str(), std::ios::out | std::ios::binary);
@@ -412,7 +452,7 @@ void HttpResponse::handlePost()
         return; 
     }
 
-    file.write(_request.getBody().c_str(), _request.getBody().length());
+    file.write(fileData.c_str(), fileData.length());
     file.close();
     
     _statusCode = 201; 

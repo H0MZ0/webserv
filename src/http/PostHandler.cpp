@@ -64,6 +64,42 @@ void PostHandler::handle()
     if (fileName.empty())
         fileName = "upload";
 
+    std::string fileData = _request.getBody();
+
+    // Parse multipart/form-data
+    std::map<std::string, std::string> headers = _request.getHeaders();
+    std::map<std::string, std::string>::const_iterator it = headers.find("content-type");
+    if (it != headers.end() && it->second.find("multipart/form-data") != std::string::npos) {
+        size_t bPos = it->second.find("boundary=");
+        if (bPos != std::string::npos) {
+            std::string boundary = "--" + it->second.substr(bPos + 9);
+            size_t startBoundary = fileData.find(boundary);
+            if (startBoundary != std::string::npos) {
+                size_t headerEnd = fileData.find("\r\n\r\n", startBoundary);
+                if (headerEnd != std::string::npos) {
+                    std::string partHeaders = fileData.substr(startBoundary, headerEnd - startBoundary);
+                    
+                    // Extract real filename from part headers
+                    size_t fnPos = partHeaders.find("filename=\"");
+                    if (fnPos != std::string::npos) {
+                        size_t fnEnd = partHeaders.find("\"", fnPos + 10);
+                        if (fnEnd != std::string::npos) {
+                            fileName = partHeaders.substr(fnPos + 10, fnEnd - fnPos - 10);
+                        }
+                    }
+
+                    // Extract the pure binary data chunk
+                    size_t dataStart = headerEnd + 4;
+                    // Find the end boundary to trim trailing data
+                    size_t dataEnd = fileData.find("\r\n" + boundary, dataStart);
+                    if (dataEnd != std::string::npos) {
+                        fileData = fileData.substr(dataStart, dataEnd - dataStart);
+                    }
+                }
+            }
+        }
+    }
+
     std::string fullPath = uploadDir + "/" + fileName;
 
     // Open file for writing in binary mode
@@ -73,8 +109,8 @@ void PostHandler::handle()
         return;
     }
 
-    // Write binary data from request body
-    file.write(_request.getBody().c_str(), _request.getBody().length());
+    // Write binary data
+    file.write(fileData.c_str(), fileData.length());
     file.close();
 
     // Success response
@@ -83,7 +119,7 @@ void PostHandler::handle()
     
     // Convert file size to string (C++98 compatible)
     std::stringstream ss;
-    ss << _request.getBody().length();
+    ss << fileData.length();
     _body += "<p>Uploaded " + fileName + " (" + ss.str() + " bytes)</p>";
     
     _body += "</body></html>";
