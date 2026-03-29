@@ -1,3 +1,5 @@
+#include "../cgi/CGI.hpp"
+#include <sstream>
 #include "HttpResponse.hpp"
 #include <cstdio>
 
@@ -88,7 +90,7 @@ std::string HttpResponse::_buildFullPath()
         root = _location->getroot();
     else 
         root = _server.getroot();
-    fullPath = root + _request.getUri();
+    fullPath = root + _request.getPath();
     return fullPath;
 }
 
@@ -293,6 +295,23 @@ void HttpResponse::handleGet()
     {
         if (_isCgiFile(fullPath)) 
         {
+            CGI cgi;
+            cgi.setScriptPath(fullPath);
+            std::string ext = fullPath.substr(fullPath.find_last_of("."));
+            cgi.setInterpreter(_location->getcgipass()[ext]);
+            cgi.buildEnvironment(_request, _server, *_location);
+            
+            if (cgi.startCGI()) {
+                while (!cgi.isDone()) {
+                    cgi.readOutputChunk();
+                }
+                cgi.parseOutput();
+                _body = cgi.getOutput();
+                _statusCode = 200;
+                _contentType = "text/html"; // Default fallback
+            } else {
+                _statusCode = 500;
+            }
             return;
         }
     }
@@ -347,7 +366,26 @@ void HttpResponse::handleGet()
 void HttpResponse::handlePost() 
 {
     if (_location != NULL && !_location->getcgipass().empty()) {
-        if (_isCgiFile(_request.getUri())) {
+        std::string fullPath = _buildFullPath();
+        if (_isCgiFile(fullPath)) {
+            CGI cgi;
+            cgi.setScriptPath(fullPath);
+            std::string ext = fullPath.substr(fullPath.find_last_of("."));
+            cgi.setInterpreter(_location->getcgipass()[ext]);
+            cgi.buildEnvironment(_request, _server, *_location);
+            cgi.setRequestBody(_request.getBody());
+            if (cgi.startCGI()) {
+                while (!cgi.isDone()) {
+                    cgi.writeBodyChunk();
+                    cgi.readOutputChunk();
+                }
+                cgi.parseOutput();
+                _body = cgi.getOutput();
+                _statusCode = 200;
+                _contentType = "text/html";
+            } else {
+                _statusCode = 500;
+            }
             return;
         }
     }
@@ -363,7 +401,8 @@ void HttpResponse::handlePost()
     else 
         uploadDir = "./www/uploads";
 
-    std::string fileName = _request.getUri().substr(_request.getUri().find_last_of("/") + 1);
+    std::string fileName = _request.getPath().substr(_request.getPath().find_last_of("/") + 1);
+    if (fileName.empty() || fileName == " ") fileName = "uploaded_file.bin";
     std::string fullPath = uploadDir + "/" + fileName;
 
     std::ofstream file(fullPath.c_str(), std::ios::out | std::ios::binary);

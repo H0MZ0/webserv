@@ -156,7 +156,7 @@ void GetHandler::handle()
     // Check CGI
     if (_location != NULL && !_location->getcgipass().empty()) {
         if (_isCgiFile(fullPath)) {
-            // CGI handling would go here
+            startCGI();
             return;
         }
     }

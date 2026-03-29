@@ -45,7 +45,7 @@ void PostHandler::handle()
     // Check CGI
     if (_location != NULL && !_location->getcgipass().empty()) {
         if (_isCgiFile(_request.getPath())) {
-            // CGI handling would go here
+            startCGI();
             return;
         }
     }
