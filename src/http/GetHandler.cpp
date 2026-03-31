@@ -1,6 +1,5 @@
 #include "GetHandler.hpp"
 #include "FileUtils.hpp"
-#include "../cgi/CGI.hpp"
 #include <sys/stat.h>
 #include <dirent.h>
 #include <unistd.h>
@@ -28,13 +27,13 @@ bool GetHandler::_isCgiFile(const std::string& path)
     if (_location == NULL || _location->getcgipass().empty())
         return false;
 
+    std::string cgiPass = _location->getcgipass();
     size_t pos = path.find_last_of(".");
     if (pos == std::string::npos)
         return false;
 
     std::string ext = path.substr(pos);
-    std::map<std::string, std::string> cgiPass = _location->getcgipass();
-    return cgiPass.find(ext) != cgiPass.end();
+    return cgiPass.find(ext) != std::string::npos;
 }
 
 static std::string escapeHtml(const std::string& s) 
@@ -157,28 +156,7 @@ void GetHandler::handle()
     // Check CGI
     if (_location != NULL && !_location->getcgipass().empty()) {
         if (_isCgiFile(fullPath)) {
-            CGI cgi;
-            cgi.setScriptPath(fullPath);
-            
-            size_t pos = fullPath.find_last_of(".");
-            std::string ext = (pos != std::string::npos) ? fullPath.substr(pos) : "";
-            std::map<std::string, std::string> cgiPass = _location->getcgipass();
-            std::map<std::string, std::string>::iterator it = cgiPass.find(ext);
-            if (it != cgiPass.end()) {
-                cgi.setInterpreter(it->second);
-            }
-            
-            cgi.buildEnvironment(_request, _server, *_location);
-            cgi.setRequestBody(_request.getBody());
-            
-            if (cgi.startCGI()) {
-                cgi.parseOutput();
-                _body = cgi.getOutput();
-                _statusCode = 200;
-                _contentType = "text/html";
-            } else {
-                _statusCode = 500;
-            }
+            startCGI();
             return;
         }
     }
