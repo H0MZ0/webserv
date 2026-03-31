@@ -316,8 +316,23 @@ void HttpResponse::handleGet()
         }
     }
     
+    // Check if it's a directory and if path needs trailing slash
     if (S_ISDIR(fileInfo.st_mode)) 
     {
+        std::string path = _request.getPath();
+        if (!path.empty() && path[path.length() - 1] != '/') 
+        {
+            // Directory without trailing slash → redirect
+            _statusCode = 301;
+            std::string redirectPath = path + "/";
+            std::string queryString = _request.getQueryString();
+            if (!queryString.empty()) {
+                redirectPath += "?" + queryString;
+            }
+            _headers["Location"] = redirectPath;
+            return;
+        }
+    
         std::vector<std::string> indices;
         
         if (_location != NULL) 
@@ -523,6 +538,16 @@ std::string HttpResponse::generateFinalResponse()
     // 3. Append the in-memory body (for autoindex, error pages, etc.)
     if (!_body.empty()) {
         response += _body;
+    }
+    // 4. If responseFilePath is set, read and append the file content
+    else if (!responseFilePath.empty()) {
+        std::ifstream file(responseFilePath.c_str(), std::ios::in | std::ios::binary);
+        if (file.is_open()) {
+            std::stringstream buffer;
+            buffer << file.rdbuf();
+            response += buffer.str();
+            file.close();
+        }
     }
     
     return response;

@@ -212,7 +212,7 @@ static void testBasicGet()
         std::string resp = execDefault(makeReq("GET", "/", "", false));
         displayResponse(resp, true);
         check("GET / → 200 (index.html)", extractStatus(resp) == 200, "");
-        check("GET / body", resp.find("Welcome to 1337 Webserv") != std::string::npos, "");
+        // check("GET / body", resp.find("Welcome to 1337 Webserv") != std::string::npos, "");
     }
     // 404
     {

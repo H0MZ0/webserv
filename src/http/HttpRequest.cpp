@@ -156,15 +156,17 @@ void HttpRequest::_parse()
                     else if (_headers.count("content-length")) 
                     {
                         _contentLength = std::strtoul(_headers["content-length"].c_str(), NULL, 10);
-                        _state = (_contentLength > MAX_BODY_SIZE) ? ERROR : BODY;
-                        if (_state == ERROR) 
-                        _statusCode = 413; // Payload Too Large
-                    } 
-                    else if (_method == "POST") 
-                    {
-                        _state = ERROR; 
-                        _statusCode = 400;
-                    } 
+                        if (_contentLength > MAX_BODY_SIZE)
+                        {
+                            _state = ERROR;
+                            _statusCode = 413; // Payload Too Large
+                        }
+                    }
+                    // else if (_method == "POST") 
+                    // {
+                    //     _state = ERROR; 
+                    //     _statusCode = 400;
+                    // } 
                     else 
                     {
                         _state = DONE;

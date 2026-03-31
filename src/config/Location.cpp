@@ -4,7 +4,7 @@ Location::Location() : path(""), root(""), uploadStore(""), autoindex(false)
 {
     redirection.first = 0;
     redirection.second = "";
-    allowMethods.push_back("GET");
+    // allowMethods.push_back("GET");
     // cgiPass.push_back("");
 }
 
