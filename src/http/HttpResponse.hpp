@@ -62,6 +62,8 @@ class HttpResponse
         std::string buildResponse();
         std::string generateFinalResponse();
         std::string getResponseFilePath() const;
+        void setHeader(const std::string& key, const std::string& value);
+
 };
 
 #endif

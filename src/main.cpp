@@ -1,9 +1,13 @@
 #include "Server.hpp"
+#include "../cgi/Session.hpp"
 #include "HttpResponse.hpp" 
+#include "HttpRequest.hpp" 
 #include <cstring>
 #include <cerrno>
 #include <signal.h>
 #include <cstdio>
+
+Session g_sessionManager;
 
 class ClientInfo
 {
@@ -157,7 +161,10 @@ void handleNewConnection(std::map<int, ClientInfo>& map, int fdepoll, int fd, in
 
 void setMapResponse(std::map<int, ClientInfo>& map, int fd, std::vector<Server>& servers, int fdepoll)
 {
+    std::string seassionID = g_sessionManager.startSession(map[fd].req);
+    std::string cookieStr = g_sessionManager.buildSetCookieHeader(seassionID);
     HttpResponse response(map[fd].req, servers[map[fd].ServerIndex]);
+    response.setHeader("Set-Cookie", cookieStr);
     map[fd].headers = response.buildResponse();
     map[fd].body_path = response.getResponseFilePath();
     map[fd].resp_read = 0;
@@ -297,6 +304,7 @@ void checkTimeouts(std::map<int, ClientInfo>& map)
         else
             ++it;
     }
+    g_sessionManager.cleanup();
 }
 
 void cleanupAndExit(std::map<int, ClientInfo>& map, int fdepoll, std::vector<int>& ListenSockets)

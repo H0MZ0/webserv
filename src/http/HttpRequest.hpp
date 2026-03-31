@@ -46,6 +46,7 @@ class HttpRequest {
         bool isFinished() const { return _state == DONE; };
         bool hasError() const { return _state == ERROR; };
         size_t getContentLength() const { return _contentLength; };
+        void setHeader(const std::string& key, const std::string& value);
 };
 
 #endif

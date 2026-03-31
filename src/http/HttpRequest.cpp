@@ -243,3 +243,11 @@ bool HttpRequest::feed(const std::string &data)
     _parse();
     return (_state == DONE || _state == ERROR);
 }
+
+void HttpRequest::setHeader(const std::string& key, const std::string& value) {
+    std::string lowerKey = key;
+    for (size_t i = 0; i < lowerKey.length(); ++i) {
+        lowerKey[i] = std::tolower(static_cast<unsigned char>(lowerKey[i]));
+    }
+    _headers[lowerKey] = value;
+}

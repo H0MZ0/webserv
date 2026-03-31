@@ -562,3 +562,7 @@ std::string HttpResponse::buildResponse()
 
     return generateFinalResponse();
 }
+
+void HttpResponse::setHeader(const std::string& key, const std::string& value){
+    _headers[key] = value;
+}
