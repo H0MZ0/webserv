@@ -488,12 +488,6 @@ void HttpResponse::handleDelete()
         _statusCode = 500;
 }
 
-static std::string intToString(long long num)
-{
-    std::stringstream ss;
-    ss << num;
-    return ss.str();
-}
 std::string HttpResponse::generateFinalResponse()
 {
     // 1. Ensure the reason phrase (e.g., "OK", "Not Found") is always set

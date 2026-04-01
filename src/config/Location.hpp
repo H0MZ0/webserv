@@ -1,25 +1,7 @@
 #ifndef LOCATION_HPP
 #define LOCATION_HPP
 
-#include <string>
-#include <cstdio>
-#include <sstream>
-#include <vector>
-#include <map>
-#include <iostream>
-#include <fstream>
-#include <unistd.h>
-#include <cstdlib>
-#include <sys/socket.h>
-#include <netinet/in.h>
-#include <arpa/inet.h> 
-#include <poll.h>
-#include <sys/epoll.h>
-#include <fcntl.h>
-#include <ctime>
-#include "Server.hpp"
-#include "../http/HttpRequest.hpp"
-#include "../http/HttpResponse.hpp"
+#include "../webserver.hpp"
 
 class Server;
 class Location

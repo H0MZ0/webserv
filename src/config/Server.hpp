@@ -1,7 +1,8 @@
 #ifndef SERVER_HPP
 #define SERVER_HPP
 
-#include "Location.hpp"
+#include "../webserver.hpp"
+
 class Location;
 class Server
 {

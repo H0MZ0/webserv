@@ -11,13 +11,18 @@ OBJ_DIR     = obj
 # --- Source Files ---
 # Add every .cpp file you guys created here
 SRCS        = $(SRC_DIR)/main.cpp \
-              $(SRC_DIR)/cgi/CGI.cpp \
-              $(SRC_DIR)/cgi/Session.cpp \
+              $(SRC_DIR)/config/Location.cpp \
+              $(SRC_DIR)/config/Server.cpp \
+              $(SRC_DIR)/config/ConfigFileParsing.cpp\
+              $(SRC_DIR)/server/utils.cpp\
+              $(SRC_DIR)/server/logs.cpp\
               $(SRC_DIR)/http/HttpRequest.cpp \
               $(SRC_DIR)/http/HttpResponse.cpp \
-              $(SRC_DIR)/config/Server.cpp \
-              $(SRC_DIR)/config/Location.cpp \
-              $(SRC_DIR)/config/ConfigFileParsing.cpp
+              $(SRC_DIR)/server/clientRead.cpp\
+              $(SRC_DIR)/server/startConnection.cpp\
+              $(SRC_DIR)/server/clientWrite.cpp\
+              $(SRC_DIR)/cgi/Session.cpp \
+			  $(SRC_DIR)/cgi/CGI.cpp \
 
 # --- Object Files ---
 OBJS        = $(patsubst $(SRC_DIR)/%.cpp, $(OBJ_DIR)/%.o, $(SRCS))
