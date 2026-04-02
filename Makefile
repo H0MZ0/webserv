@@ -18,6 +18,9 @@ SRCS        = $(SRC_DIR)/main.cpp \
               $(SRC_DIR)/server/logs.cpp\
               $(SRC_DIR)/http/HttpRequest.cpp \
               $(SRC_DIR)/http/HttpResponse.cpp \
+              $(SRC_DIR)/http/HttpResponseParser.cpp \
+              $(SRC_DIR)/http/HttpResponseMime.cpp \
+              $(SRC_DIR)/http/HttpResponseUtils.cpp \
               $(SRC_DIR)/server/clientRead.cpp\
               $(SRC_DIR)/server/startConnection.cpp\
               $(SRC_DIR)/server/clientWrite.cpp\
