@@ -1,4 +1,6 @@
 #include "HttpRequest.hpp"
+#include "../config/Server.hpp"
+#include "../config/Location.hpp"
 
 std::string toLower(std::string s) 
 {
@@ -156,7 +158,7 @@ void HttpRequest::_parse()
                     else if (_headers.count("content-length")) 
                     {
                         _contentLength = std::strtoul(_headers["content-length"].c_str(), NULL, 10);
-                        _state = (_contentLength > MAX_BODY_SIZE) ? ERROR : BODY;
+                        _state = (_contentLength > _getMaxBodySize()) ? ERROR : BODY;
                         if (_state == ERROR) 
                         _statusCode = 413; // Payload Too Large
                     } 
@@ -228,7 +230,7 @@ void HttpRequest::_parseChunkedBody()
         _body.append(_internalbuffer, pos + 2, chunkSize);
         _internalbuffer.erase(0, pos + 2 + chunkSize + 2);
 
-        if (_body.size() > MAX_BODY_SIZE)
+        if (_body.size() > _getMaxBodySize())
         {
             _statusCode = 413;
             _state = ERROR;
@@ -250,4 +252,30 @@ void HttpRequest::setHeader(const std::string& key, const std::string& value) {
         lowerKey[i] = std::tolower(static_cast<unsigned char>(lowerKey[i]));
     }
     _headers[lowerKey] = value;
+}
+
+unsigned long HttpRequest::_getMaxBodySize() const
+{
+    if (!_serverConfig) 
+        return 1048576; 
+
+    std::string uri = _uri;
+    std::vector<Location>& locations = _serverConfig->getlocation();
+    size_t maxLength = 0;
+    Location* matchedLoc = NULL;
+
+    for (size_t i = 0; i < locations.size(); ++i) {
+        std::string locPath = locations[i].getpath();
+        
+        if (uri.compare(0, locPath.length(), locPath) == 0) 
+        {
+            if (uri.length() == locPath.length() || uri[locPath.length()] == '/' || locPath == "/") {
+                if (locPath.length() >= maxLength) {
+                    maxLength = locPath.length();
+                    matchedLoc = &locations[i];
+                }
+            }
+        }
+    }
+    return matchedLoc ? matchedLoc->getmaxBody() : _serverConfig->getmaxBody();
 }

@@ -139,7 +139,7 @@ void HttpResponse::handlePost()
             return;
         }
     }
-    if (_request.getBody().length() > _server.getmaxBody()) 
+    if (_request.getBody().length() > (_location != NULL ? _location->getmaxBody() : _server.getmaxBody())) 
     {
         _statusCode = 413; 
         return;

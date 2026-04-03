@@ -133,13 +133,17 @@ void HttpResponse::_loadErrorPage()
 {
     setreasonPhrase();
 
-    std::string errorPath = _server.getroot() + _server.geterrorpage(); 
+    std::map<int, std::string>& errorPages = _server.geterrorpages();
+    std::string errorPath = "";
+
+    if (errorPages.find(_statusCode) != errorPages.end()) {
+        errorPath = _server.getroot() + errorPages[_statusCode];
+    }
 
     if (!errorPath.empty() && access(errorPath.c_str(), R_OK) == 0) 
     {
         readfile(errorPath); 
-        if (_statusCode != 500 && _statusCode != 403)
-            return;
+        return;
     }
     
     std::stringstream ss;

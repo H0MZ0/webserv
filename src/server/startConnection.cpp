@@ -39,7 +39,7 @@ void checkTimeouts(std::map<int, ClientInfo>& map)
     g_sessionManager.cleanup();
 }
 
-void handleNewConnection(std::map<int, ClientInfo>& map, int fdepoll, int fd, int is_server)
+void handleNewConnection(std::map<int, ClientInfo>& map, int fdepoll, int fd, int is_server, std::vector<Server>& servers)
 {
     while(1)
     {        
@@ -72,6 +72,7 @@ void handleNewConnection(std::map<int, ClientInfo>& map, int fdepoll, int fd, in
         client.path = ss.str();
         client.ServerIndex = is_server;
         client.cltime = time(0);
+        client.req.setServerConfig(&servers[is_server]);
         map[client_fd] = client;
     }
 }
@@ -97,7 +98,7 @@ void startConnection(std::vector<Server> &servers, std::vector<int> &ListenSocke
             {
                 int is_server = getServerIndex(current_fd, ListenSockets);
                 if (is_server >= 0)
-                    handleNewConnection(map, fdepoll, current_fd, is_server);
+                    handleNewConnection(map, fdepoll, current_fd, is_server, servers);
                 else
                     handleClientRead(map, fdepoll, current_fd, servers);
             }
