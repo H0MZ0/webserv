@@ -277,7 +277,6 @@ std::string HttpResponse::generateFinalResponse()
     if (!_body.empty()) {
         response += _body;
     }
-    
     return response;
 }
 

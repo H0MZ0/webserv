@@ -242,6 +242,17 @@ void HttpRequest::_parseChunkedBody()
 bool HttpRequest::feed(const std::string &data) 
 {
     _internalbuffer += data;
+    
+    // this is for https request 
+    if (_state == REQUEST_LINE && !_internalbuffer.empty()) 
+    {
+        if (_internalbuffer[0] < 'A' || _internalbuffer[0] > 'Z') 
+        {
+            _statusCode = 400;
+            _state = ERROR;
+            return true;
+        }
+    }
     _parse();
     return (_state == DONE || _state == ERROR);
 }
