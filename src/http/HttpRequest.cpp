@@ -259,23 +259,5 @@ unsigned long HttpRequest::_getMaxBodySize() const
     if (!_serverConfig) 
         return 1048576; 
 
-    std::string uri = _uri;
-    std::vector<Location>& locations = _serverConfig->getlocation();
-    size_t maxLength = 0;
-    Location* matchedLoc = NULL;
-
-    for (size_t i = 0; i < locations.size(); ++i) {
-        std::string locPath = locations[i].getpath();
-        
-        if (uri.compare(0, locPath.length(), locPath) == 0) 
-        {
-            if (uri.length() == locPath.length() || uri[locPath.length()] == '/' || locPath == "/") {
-                if (locPath.length() >= maxLength) {
-                    maxLength = locPath.length();
-                    matchedLoc = &locations[i];
-                }
-            }
-        }
-    }
-    return matchedLoc ? matchedLoc->getmaxBody() : _serverConfig->getmaxBody();
+    return _serverConfig->getmaxBody();
 }

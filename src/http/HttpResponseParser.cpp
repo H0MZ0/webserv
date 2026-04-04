@@ -133,11 +133,15 @@ void HttpResponse::_loadErrorPage()
 {
     setreasonPhrase();
 
-    std::map<int, std::string>& errorPages = _server.geterrorpages();
+    std::string errorPageStr = _server.geterrorpage();
     std::string errorPath = "";
 
-    if (errorPages.find(_statusCode) != errorPages.end()) {
-        errorPath = _server.getroot() + errorPages[_statusCode];
+    if (!errorPageStr.empty() && errorPageStr != "errorPages/default.html") {
+        // Assume errorPageStr could be with or without leading slash, let's just append it cleanly
+        if (errorPageStr[0] != '/')
+            errorPath = _server.getroot() + "/" + errorPageStr;
+        else
+            errorPath = _server.getroot() + errorPageStr;
     }
 
     if (!errorPath.empty() && access(errorPath.c_str(), R_OK) == 0) 

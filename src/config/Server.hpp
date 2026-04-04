@@ -10,7 +10,7 @@ class Server
         std::string              host;
         std::string              root;
         std::string              serverName;
-        std::map<int, std::string> errorPages;
+        std::string              errorPage;
         int                      port;
         unsigned long            max_body;
         std::vector<std::string> index;
@@ -24,7 +24,7 @@ class Server
         unsigned long&            getmaxBody();
         std::vector<std::string>& getindex();
         std::vector<Location>&    getlocation();
-        std::map<int, std::string>& geterrorpages();
+        std::string&              geterrorpage();
         void                      parsPort(std::vector<std::string> &token, size_t &i, std::vector<Server> &servers);
         void                      parsHost(std::vector<std::string> &token, size_t &i);
         void                      parsServerName(std::vector<std::string> &token, size_t &i);

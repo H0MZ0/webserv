@@ -50,9 +50,13 @@ void HttpResponse::handleGet()
             std::string ext = fullPath.substr(fullPath.find_last_of("."));
             cgi.setInterpreter(_location->getcgipass()[ext]);
             cgi.buildEnvironment(_request, _server, *_location);
-            
+            cgi.setTimeout(5);
             if (cgi.startCGI()) {
                 while (!cgi.isDone()) {
+                    if (cgi.checkTimeout()) {
+                        _statusCode = 504;
+                        return;
+                    }
                     cgi.readOutputChunk();
                 }
                 cgi.parseOutput();
@@ -124,8 +128,13 @@ void HttpResponse::handlePost()
             cgi.setInterpreter(_location->getcgipass()[ext]);
             cgi.buildEnvironment(_request, _server, *_location);
             cgi.setRequestBody(_request.getBody());
+            cgi.setTimeout(5);
             if (cgi.startCGI()) {
                 while (!cgi.isDone()) {
+                    if (cgi.checkTimeout()) {
+                        _statusCode = 504;
+                        return;
+                    }
                     cgi.writeBodyChunk();
                     cgi.readOutputChunk();
                 }
@@ -139,7 +148,7 @@ void HttpResponse::handlePost()
             return;
         }
     }
-    if (_request.getBody().length() > (_location != NULL ? _location->getmaxBody() : _server.getmaxBody())) 
+    if (_request.getBody().length() > _server.getmaxBody()) 
     {
         _statusCode = 413; 
         return;

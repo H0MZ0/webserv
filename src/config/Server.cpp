@@ -8,6 +8,7 @@ Server::Server()
     serverName = "webServer";
     max_body = 1048576;
     index.push_back("index.html");
+    errorPage = "errorPages/default.html";
 }
 
 void Server::parsPort(std::vector<std::string> &token, size_t &i, std::vector<Server> &servers)
@@ -81,23 +82,10 @@ void Server:: parsErrorPage(std::vector<std::string> &token, size_t &i)
     i++;
     if (i >= token.size())
         throw std::runtime_error("Expected error code");
-    
-    char *endptr;
-    int code = std::strtol(token[i].c_str(), &endptr, 10);
-    if (*endptr != '\0' || code < 400 || code > 599)
-        throw std::runtime_error("Invalid error code in error_page directive");
-
-    i++;
-    if (i >= token.size() || token[i] == ";")
-        throw std::runtime_error("Expected error page path");
-    
-    std::string pagePath = token[i];
-
+    errorPage = token[i];
     i++;
     if (i >= token.size() || token[i] != ";")
         throw std::runtime_error("Expected ';' after error_page");
-
-    errorPages[code] = pagePath;
     i++;
 }
 
@@ -119,8 +107,8 @@ void Server::parsMaxBody(std::vector<std::string> &token, size_t &i)
         else
             throw std::runtime_error("Invalid max body size unit");
     }
-    // if (size <= 0 || (static_cast<size_t>(size) * multiplier) > 10485760)
-    //     throw std::runtime_error("Invalid max body size (Limit is 10MB)");
+    if (size <= 0 || (static_cast<size_t>(size) * multiplier) > 10485760)
+        throw std::runtime_error("Invalid max body size (Limit is 10MB)");
     max_body = size * multiplier;
     i++;
     if (i >= token.size() || token[i] != ";")
@@ -166,8 +154,6 @@ void Server::parsLocation(std::vector<std::string> &token, size_t &i)
             loc.parsUploadStore(token, i);
         else if (token[i] == "cgi_pass")
             loc.parsCgiPass(token, i);
-        else if (token[i] == "client_max_body_size")
-            loc.parsMaxBody(token, i);
         else
             throw std::runtime_error("Unexpected directive in location: " + token[i]);
     }
@@ -214,9 +200,9 @@ std::vector<Location>& Server::getlocation()
     return location;
 }
 
-std::map<int, std::string>& Server::geterrorpages()
+std::string& Server::geterrorpage()
 {
-    return errorPages;
+    return errorPage;
 }
 
 

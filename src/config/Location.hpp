@@ -15,8 +15,6 @@ class Location
         std::vector<std::string> index;
         std::pair<int, std::string> redirection;
         bool autoindex;
-        bool has_max_body;
-        unsigned long max_body;
     public:
         Location(); 
         std::string& getpath();
@@ -27,8 +25,6 @@ class Location
         std::vector<std::string>& getindex();
         std::pair<int, std::string>& getredirection();
         bool& getautoindex();
-        unsigned long& getmaxBody();
-        bool hasMaxBody() const;
         
         bool    parsPath(std::vector<std::string> &token, size_t &i, Server& server);
         void    parsRoot(std::vector<std::string> &token, size_t &i);
@@ -38,7 +34,6 @@ class Location
         void    parsRedirection(std::vector<std::string> &token, size_t &i);
         void    parsUploadStore(std::vector<std::string> &token, size_t &i);
         void    parsCgiPass(std::vector<std::string> &token, size_t &i);
-        void    parsMaxBody(std::vector<std::string> &token, size_t &i);
         void    fillDefaults(Server& server);    
 };
 

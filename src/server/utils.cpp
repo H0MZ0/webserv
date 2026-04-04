@@ -18,8 +18,11 @@ void closefds(std::vector<int> &ListenSockets)
 void closeClient(int fd, std::map<int, ClientInfo>& map)
 {
     close(fd);
-    std::remove(map[fd].path.c_str());
-    map.erase(fd);
+    if(map.find(fd) != map.end())
+    {
+        std::remove(map[fd].path.c_str());
+        map.erase(fd);
+    }
 }
 
 void cleanupAndExit(std::map<int, ClientInfo>& map, int fdepoll, std::vector<int>& ListenSockets)

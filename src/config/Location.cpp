@@ -1,6 +1,6 @@
 #include "Location.hpp"
 
-Location::Location() : path(""), root(""), uploadStore(""), autoindex(false), has_max_body(false), max_body(1048576)
+Location::Location() : path(""), root(""), uploadStore(""), autoindex(false) 
 {
     redirection.first = 0;
     redirection.second = "";
@@ -197,41 +197,4 @@ void Location::fillDefaults(Server& server)
         root = server.getroot();
     if (index.empty())
         index = server.getindex();
-    if (!has_max_body)
-        max_body = server.getmaxBody();
-}
-void Location::parsMaxBody(std::vector<std::string> &token, size_t &i)
-{
-    i++;
-    if (i >= token.size())
-        throw std::runtime_error("Expected max body size");  
-    std::string value = token[i];
-    char *ptr = NULL;
-    long size = std::strtol(value.c_str(), &ptr, 10);
-    long multiplier = 1;
-    if (*ptr != '\0')
-    {
-        if ((*ptr == 'M' || *ptr == 'm') && *(ptr + 1) == '\0')
-            multiplier = 1024 * 1024;
-        else if ((*ptr == 'K' || *ptr == 'k') && *(ptr + 1) == '\0')
-            multiplier = 1024;
-        else
-            throw std::runtime_error("Invalid max body size unit");
-    }
-    max_body = size * multiplier;
-    has_max_body = true;
-    i++;
-    if (i >= token.size() || token[i] != ";")
-        throw std::runtime_error("Expected ';' after client_max_body_size");
-    i++;
-}
-
-unsigned long& Location::getmaxBody()
-{
-    return max_body;
-}
-
-bool Location::hasMaxBody() const
-{
-    return has_max_body;
 }
