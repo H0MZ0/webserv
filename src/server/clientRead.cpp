@@ -20,7 +20,7 @@ void setMapResponse(std::map<int, ClientInfo>& map, int fd, std::vector<Server>&
 
 void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd, std::vector<Server>& servers)
 {
-    char buffer[4096] = {0};
+    char buffer[131072] = {0};
     ssize_t bytes_read = recv(fd, buffer, sizeof(buffer) - 1, 0);
     map[fd].cltime = time(0);
     
