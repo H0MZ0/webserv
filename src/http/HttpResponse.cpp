@@ -2,6 +2,30 @@
 #include <sstream>
 #include "HttpResponse.hpp"
 #include <cstdio>
+#include <cctype>
+#include <cerrno>
+
+namespace {
+    std::string toLowerKey(const std::string& value)
+    {
+        std::string out = value;
+        for (size_t i = 0; i < out.size(); ++i)
+            out[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(out[i])));
+        return out;
+    }
+
+    bool parseStatusHeader(const std::string& statusLine, int& code)
+    {
+        std::istringstream iss(statusLine);
+        int parsed = 0;
+        if (!(iss >> parsed))
+            return false;
+        if (parsed < 100 || parsed > 599)
+            return false;
+        code = parsed;
+        return true;
+    }
+}
 
 HttpResponse::HttpResponse(HttpRequest req, Server& srv) 
     : _request(req), _server(srv), _location(NULL), _statusCode(200)
@@ -31,6 +55,108 @@ void HttpResponse::setContentLength(size_t value)
     _contentLength = ss.str();
 }
 
+void HttpResponse::_applyCgiHeaders(const std::map<std::string, std::string>& cgiHeaders)
+{
+    bool hasContentType = false;
+
+    for (std::map<std::string, std::string>::const_iterator it = cgiHeaders.begin(); it != cgiHeaders.end(); ++it)
+    {
+        const std::string lowerKey = toLowerKey(it->first);
+        if (lowerKey == "status")
+        {
+            int parsedStatus = 0;
+            if (!parseStatusHeader(it->second, parsedStatus))
+            {
+                _statusCode = 500;
+                return;
+            }
+            _statusCode = parsedStatus;
+        }
+        else if (lowerKey == "content-type")
+        {
+            _contentType = it->second;
+            hasContentType = true;
+        }
+        else if (lowerKey == "content-length")
+        {
+            continue;
+        }
+        else
+        {
+            _headers[it->first] = it->second;
+        }
+    }
+
+    if (!hasContentType)
+        _contentType = "text/html";
+
+    setContentLength(_body.size());
+}
+
+bool HttpResponse::_runCgi(CGI& cgi, bool writeBody)
+{
+    if (!cgi.startCGI())
+    {
+        _statusCode = 500;
+        return false;
+    }
+
+    while (true)
+    {
+        if (cgi.checkTimeout())
+        {
+            _statusCode = 504;
+            return false;
+        }
+
+        if (writeBody && cgi.writeBodyChunk() == -1)
+        {
+            _statusCode = 500;
+            return false;
+        }
+
+        ssize_t readBytes = cgi.readOutputChunk();
+        if (readBytes < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+        {
+            _statusCode = 500;
+            return false;
+        }
+
+        if (cgi.isDone())
+            break;
+    }
+
+    while (true)
+    {
+        ssize_t bytes = cgi.readOutputChunk();
+        if (bytes > 0)
+            continue;
+        if (bytes == 0)
+            break;
+        if (errno == EINTR)
+            continue;
+        if (errno == EAGAIN || errno == EWOULDBLOCK)
+            break;
+        if (bytes < 0)
+        {
+            _statusCode = 500;
+            return false;
+        }
+    }
+
+    if (cgi.getExitStatus() != 0)
+    {
+        _statusCode = 500;
+        return false;
+    }
+
+    cgi.parseOutput();
+    _body = cgi.getOutput();
+    _statusCode = 200;
+    _applyCgiHeaders(cgi.getHeaders());
+    return (_statusCode < 500);
+}
+
 void HttpResponse::handleGet() 
 {
     std::string fullPath = _buildFullPath();
@@ -51,21 +177,7 @@ void HttpResponse::handleGet()
             cgi.setInterpreter(_location->getcgipass()[ext]);
             cgi.buildEnvironment(_request, _server, *_location);
             cgi.setTimeout(5);
-            if (cgi.startCGI()) {
-                while (!cgi.isDone()) {
-                    if (cgi.checkTimeout()) {
-                        _statusCode = 504;
-                        return;
-                    }
-                    cgi.readOutputChunk();
-                }
-                cgi.parseOutput();
-                _body = cgi.getOutput();
-                _statusCode = 200;
-                _contentType = "text/html"; // Default fallback
-            } else {
-                _statusCode = 500;
-            }
+            _runCgi(cgi, false);
             return;
         }
     }
@@ -129,22 +241,7 @@ void HttpResponse::handlePost()
             cgi.buildEnvironment(_request, _server, *_location);
             cgi.setRequestBody(_request.getBody());
             cgi.setTimeout(5);
-            if (cgi.startCGI()) {
-                while (!cgi.isDone()) {
-                    if (cgi.checkTimeout()) {
-                        _statusCode = 504;
-                        return;
-                    }
-                    cgi.writeBodyChunk();
-                    cgi.readOutputChunk();
-                }
-                cgi.parseOutput();
-                _body = cgi.getOutput();
-                _statusCode = 200;
-                _contentType = "text/html";
-            } else {
-                _statusCode = 500;
-            }
+            _runCgi(cgi, true);
             return;
         }
     }

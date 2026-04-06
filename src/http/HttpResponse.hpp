@@ -19,6 +19,7 @@
 
 class Server;
 class Location;
+class CGI;
 
 class HttpResponse 
 {
@@ -44,6 +45,8 @@ class HttpResponse
         std::string _buildFullPath();
         void        _matchLocation();                           
         bool        _isCgiFile(const std::string& path);
+        bool        _runCgi(CGI& cgi, bool writeBody);
+        void        _applyCgiHeaders(const std::map<std::string, std::string>& cgiHeaders);
 
     public:
         HttpResponse(HttpRequest req, Server& srv);
