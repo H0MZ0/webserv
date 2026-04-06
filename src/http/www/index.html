@@ -133,6 +133,75 @@
             transform: translateX(-3px);
         }
 
+        .header-auth {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .user-badge {
+            font-family: var(--font-mono);
+            font-size: 0.85rem;
+            padding: 8px 12px;
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid var(--glass-border);
+            color: var(--text-main);
+            min-width: 130px;
+            text-align: center;
+        }
+
+        .auth-view {
+            width: min(540px, 100%);
+            margin: 0;
+        }
+
+        .auth-gate {
+            position: fixed;
+            inset: 0;
+            z-index: 999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            background: rgba(8, 12, 20, 0.76);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+        }
+
+        .auth-gate .glass-panel {
+            box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+        }
+
+        .view-hidden {
+            display: none;
+        }
+
+        .auth-switch-link {
+            color: var(--accent-color);
+            text-decoration: none;
+            font-family: var(--font-mono);
+            font-size: 0.9rem;
+        }
+
+        .auth-switch-link:hover {
+            text-decoration: underline;
+        }
+
+        .auth-message {
+            font-family: var(--font-mono);
+            font-size: 0.85rem;
+            min-height: 1.2rem;
+        }
+
+        .auth-message.error {
+            color: var(--danger-color);
+        }
+
+        .auth-message.success {
+            color: var(--success-color);
+        }
+
         .grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
@@ -226,7 +295,7 @@
             font-family: var(--font-mono);
         }
 
-        input[type="text"], input[type="file"] {
+        input[type="text"], input[type="password"], input[type="file"] {
             background: rgba(0,0,0,0.3);
             border: 1px solid var(--glass-border);
             border-radius: 6px;
@@ -239,7 +308,8 @@
             width: 100%;
         }
 
-        input[type="text"]:focus {
+        input[type="text"]:focus,
+        input[type="password"]:focus {
             border-color: var(--accent-color);
         }
 
@@ -308,6 +378,29 @@
             min-height: 60px;
             display: none;
             word-break: break-all;
+            white-space: pre-wrap;
+        }
+
+        @media (max-width: 720px) {
+            header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 1rem;
+            }
+
+            .header-auth {
+                width: 100%;
+                justify-content: space-between;
+            }
+
+            .user-badge {
+                min-width: auto;
+                flex: 1;
+            }
+
+            .auth-gate {
+                padding: 1rem;
+            }
         }
 
         .terminal-output.success { color: var(--success-color); border-color: rgba(16, 185, 129, 0.3); }
@@ -330,12 +423,14 @@
             <div class="header-titles">
                 <br><br><h1>Dashboard</h1>
             </div>
-            <!-- <a href="/" class="back-btn">
-                <span>←</span> Return to Hub
-            </a> -->
+            <div class="header-auth">
+                <div id="currentUser" class="user-badge">Guest</div>
+                <button id="loginBtn" type="button" onclick="goToLogin()">Login</button>
+                <button id="logoutBtn" type="button" class="btn-danger view-hidden" onclick="logoutUser()">Logout</button>
+            </div>
         </header>
 
-        <div class="grid">
+        <div id="dashboardGrid" class="grid">
             <!-- Static Files -->
             <div class="glass-panel">
                 <div class="panel-header">
@@ -407,6 +502,18 @@
                 </form>
             </div>
 
+            <div class="glass-panel">
+                <div class="panel-header">
+                    <h2 class="panel-title">Session + Cookie Demo</h2>
+                    <span class="method-badge get">GET</span>
+                </div>
+                <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">
+                    HTML-only mock: users are stored in localStorage, active session in sessionStorage, and session token in cookie.
+                </p>
+                <button type="button" onclick="showSessionState()">Show Session State</button>
+                <div id="sessionStateResult" class="terminal-output terminal-prefix"></div>
+            </div>
+
             <!-- Remote Delete -->
             <div class="glass-panel">
                 <div class="panel-header">
@@ -426,7 +533,280 @@
 
     </div>
 
+    <section id="authGate" class="auth-gate">
+        <section id="loginView" class="auth-view">
+            <div class="glass-panel">
+                <div class="panel-header">
+                    <h2 class="panel-title">Login</h2>
+                    <span class="method-badge post">AUTH</span>
+                </div>
+                <p style="font-size: 0.85rem; color: var(--text-muted);">Sign in to unlock dashboard actions.</p>
+                <form id="loginForm">
+                    <div class="input-group">
+                        <label>Username</label>
+                        <input id="loginUsername" type="text" autocomplete="username" required>
+                    </div>
+                    <div class="input-group">
+                        <label>Password</label>
+                        <input id="loginPassword" type="password" autocomplete="current-password" required>
+                    </div>
+                    <button type="submit">Login</button>
+                </form>
+                <p id="loginMessage" class="auth-message"></p>
+                <a href="#" class="auth-switch-link" onclick="goToRegister(event)">User not registered? Register now</a>
+            </div>
+        </section>
+
+        <section id="registerView" class="auth-view view-hidden">
+            <div class="glass-panel">
+                <div class="panel-header">
+                    <h2 class="panel-title">Register</h2>
+                    <span class="method-badge post">AUTH</span>
+                </div>
+                <p style="font-size: 0.85rem; color: var(--text-muted);">Create a local demo user then return to login.</p>
+                <form id="registerForm">
+                    <div class="input-group">
+                        <label>Username</label>
+                        <input id="registerUsername" type="text" autocomplete="username" required>
+                    </div>
+                    <div class="input-group">
+                        <label>Password</label>
+                        <input id="registerPassword" type="password" autocomplete="new-password" required>
+                    </div>
+                    <button type="submit">Register</button>
+                </form>
+                <p id="registerMessage" class="auth-message"></p>
+                <a href="#" class="auth-switch-link" onclick="goToLogin(event)">Already registered? Go to login</a>
+            </div>
+        </section>
+    </section>
+
     <script>
+        function safeJsonParse(value, fallback) {
+            try {
+                return JSON.parse(value);
+            } catch (error) {
+                return fallback;
+            }
+        }
+
+        function getUsersStore() {
+            return safeJsonParse(localStorage.getItem('demo_users') || '{}', {});
+        }
+
+        function saveUsersStore(users) {
+            localStorage.setItem('demo_users', JSON.stringify(users));
+        }
+
+        function setCookie(name, value, maxAgeSeconds) {
+            document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax`;
+        }
+
+        function getCookie(name) {
+            const all = document.cookie.split(';');
+            const prefix = `${name}=`;
+            for (let i = 0; i < all.length; i += 1) {
+                const token = all[i].trim();
+                if (token.indexOf(prefix) === 0)
+                    return decodeURIComponent(token.substring(prefix.length));
+            }
+            return '';
+        }
+
+        function deleteCookie(name) {
+            document.cookie = `${name}=; path=/; max-age=0; SameSite=Lax`;
+        }
+
+        function setAuthMessage(elementId, message, type) {
+            const el = document.getElementById(elementId);
+            el.innerText = message;
+            el.className = `auth-message ${type || ''}`.trim();
+        }
+
+        function clearAuthMessages() {
+            setAuthMessage('loginMessage', '', '');
+            setAuthMessage('registerMessage', '', '');
+        }
+
+        function isAuthenticated() {
+            const session = getCurrentSession();
+            const cookieSessionId = getCookie('demo_session_id');
+            return Boolean(session.username && session.sessionId && cookieSessionId === session.sessionId);
+        }
+
+        function showOnly(viewName) {
+            const authGate = document.getElementById('authGate');
+            const dashboard = document.getElementById('dashboardGrid');
+            const login = document.getElementById('loginView');
+            const register = document.getElementById('registerView');
+
+            authGate.classList.add('view-hidden');
+            dashboard.classList.add('view-hidden');
+            login.classList.add('view-hidden');
+            register.classList.add('view-hidden');
+
+            if (viewName === 'dashboard') {
+                dashboard.classList.remove('view-hidden');
+                return;
+            }
+
+            authGate.classList.remove('view-hidden');
+            if (viewName === 'login')
+                login.classList.remove('view-hidden');
+            if (viewName === 'register')
+                register.classList.remove('view-hidden');
+        }
+
+        function getCurrentSession() {
+            return safeJsonParse(sessionStorage.getItem('demo_session') || '{}', {});
+        }
+
+        function updateHeaderAuth() {
+            const currentUser = document.getElementById('currentUser');
+            const loginBtn = document.getElementById('loginBtn');
+            const logoutBtn = document.getElementById('logoutBtn');
+            const session = getCurrentSession();
+
+            if (isAuthenticated()) {
+                currentUser.innerText = session.username;
+                loginBtn.classList.add('view-hidden');
+                logoutBtn.classList.remove('view-hidden');
+            } else {
+                currentUser.innerText = 'Guest';
+                loginBtn.classList.remove('view-hidden');
+                logoutBtn.classList.add('view-hidden');
+            }
+        }
+
+        function goToLogin(event) {
+            if (event)
+                event.preventDefault();
+            clearAuthMessages();
+            showOnly('login');
+            document.getElementById('loginUsername').focus();
+        }
+
+        function goToRegister(event, errorMessage) {
+            if (event)
+                event.preventDefault();
+            clearAuthMessages();
+            if (errorMessage)
+                setAuthMessage('registerMessage', errorMessage, 'error');
+            showOnly('register');
+            document.getElementById('registerUsername').focus();
+        }
+
+        function goToDashboard(event) {
+            if (event)
+                event.preventDefault();
+            if (!isAuthenticated()) {
+                goToLogin();
+                return;
+            }
+            clearAuthMessages();
+            showOnly('dashboard');
+        }
+
+        function createSession(username) {
+            const token = `sess_${Date.now()}_${Math.random().toString(16).slice(2, 10)}`;
+            const session = {
+                username: username,
+                sessionId: token,
+                createdAt: Date.now()
+            };
+            sessionStorage.setItem('demo_session', JSON.stringify(session));
+            setCookie('demo_session_id', token, 3600);
+        }
+
+        function logoutUser() {
+            sessionStorage.removeItem('demo_session');
+            deleteCookie('demo_session_id');
+            updateHeaderAuth();
+            goToLogin();
+        }
+
+        function showSessionState() {
+            const resultDiv = document.getElementById('sessionStateResult');
+            const session = getCurrentSession();
+            const cookieSessionId = getCookie('demo_session_id') || '<empty>';
+            const username = session.username ? session.username : 'Guest';
+            const linked = (session.sessionId && cookieSessionId === session.sessionId) ? 'YES' : 'NO';
+
+            resultDiv.style.display = 'block';
+            resultDiv.className = 'terminal-output success terminal-prefix';
+            resultDiv.innerText = [
+                'AUTH_DEMO_MODE=HTML_ONLY',
+                `HEADER_USER=${username}`,
+                `COOKIE_demo_session_id=${cookieSessionId}`,
+                `SESSION_STORAGE_ID=${session.sessionId || '<empty>'}`,
+                `COOKIE_MATCHES_SESSION=${linked}`,
+                'NOTE=This is frontend mock logic for evaluation UI only.'
+            ].join('\n');
+        }
+
+        function handleRegisterSubmit(event) {
+            event.preventDefault();
+            const username = document.getElementById('registerUsername').value.trim();
+            const password = document.getElementById('registerPassword').value;
+
+            if (!username || !password) {
+                setAuthMessage('registerMessage', 'All fields are required.', 'error');
+                return;
+            }
+
+            const users = getUsersStore();
+            if (users[username]) {
+                setAuthMessage('registerMessage', 'Username already exists. Try another one.', 'error');
+                return;
+            }
+
+            users[username] = password;
+            saveUsersStore(users);
+            setAuthMessage('registerMessage', 'Registration success. Redirecting to login...', 'success');
+
+            setTimeout(function () {
+                goToLogin();
+                document.getElementById('loginUsername').value = username;
+            }, 700);
+        }
+
+        function handleLoginSubmit(event) {
+            event.preventDefault();
+            const username = document.getElementById('loginUsername').value.trim();
+            const password = document.getElementById('loginPassword').value;
+            const users = getUsersStore();
+
+            if (!users[username]) {
+                setAuthMessage('loginMessage', 'User not registered', 'error');
+                setTimeout(function () {
+                    goToRegister(null, 'User not registered');
+                    document.getElementById('registerUsername').value = username;
+                }, 700);
+                return;
+            }
+
+            if (users[username] !== password) {
+                setAuthMessage('loginMessage', 'Wrong password.', 'error');
+                return;
+            }
+
+            createSession(username);
+            setAuthMessage('loginMessage', 'Login successful. Redirecting to dashboard...', 'success');
+
+            setTimeout(function () {
+                updateHeaderAuth();
+                goToDashboard();
+            }, 700);
+        }
+
+        document.getElementById('loginForm').addEventListener('submit', handleLoginSubmit);
+        document.getElementById('registerForm').addEventListener('submit', handleRegisterSubmit);
+        updateHeaderAuth();
+        if (isAuthenticated())
+            showOnly('dashboard');
+        else
+            showOnly('login');
+
         async function testDelete() {
             const fileName = document.getElementById('deleteFileName').value.trim();
             const resultDiv = document.getElementById('deleteResult');
