@@ -5,18 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Integration Dashboard | 1337 Webserv</title>
     <style>
-        .hero-title {
-            font-size: 3.5rem;
-            font-weight: 800;
-            text-align: center;
-            margin-bottom: 1rem;
-            letter-spacing: 1px;
-        }
-
-        .hero-title span {
-            color: var(--accent-color);
-        }
-        
         :root {
             --bg-color: #0b0f19;
             --glass-bg: rgba(26, 31, 46, 0.6);
@@ -50,7 +38,19 @@
             position: relative;
         }
 
-        /* Animated Background Orbs for Glass Effect */
+        .hero-title {
+            font-size: 3.5rem;
+            font-weight: 800;
+            text-align: center;
+            margin-bottom: 1rem;
+            letter-spacing: 1px;
+        }
+
+        .hero-title span {
+            color: var(--accent-color);
+        }
+
+        /* Animated Background Orbs */
         .bg-orb {
             position: fixed;
             border-radius: 50%;
@@ -59,22 +59,8 @@
             animation: float 20s infinite ease-in-out alternate;
         }
 
-        .orb-1 {
-            width: 400px;
-            height: 400px;
-            background: rgba(0, 186, 188, 0.15);
-            top: 10%;
-            left: -5%;
-        }
-
-        .orb-2 {
-            width: 500px;
-            height: 500px;
-            background: rgba(14, 165, 233, 0.1);
-            bottom: -10%;
-            right: -5%;
-            animation-delay: -5s;
-        }
+        .orb-1 { width: 400px; height: 400px; background: rgba(0, 186, 188, 0.15); top: 10%; left: -5%; }
+        .orb-2 { width: 500px; height: 500px; background: rgba(14, 165, 233, 0.1); bottom: -10%; right: -5%; animation-delay: -5s; }
 
         @keyframes float {
             0% { transform: translate(0, 0) scale(1); }
@@ -101,36 +87,9 @@
             font-weight: 800;
             letter-spacing: -1px;
             background: linear-gradient(to right, #fff, #94a3b8);
+            background-clip: text;
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
-        }
-
-        .header-titles p {
-            color: var(--accent-color);
-            font-family: var(--font-mono);
-            font-size: 0.9rem;
-            margin-top: 0.5rem;
-        }
-
-        .back-btn {
-            background: var(--glass-bg);
-            border: 1px solid var(--glass-border);
-            color: var(--text-main);
-            padding: 8px 16px;
-            border-radius: 8px;
-            text-decoration: none;
-            font-size: 0.9rem;
-            transition: all 0.2s;
-            backdrop-filter: blur(12px);
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .back-btn:hover {
-            border-color: var(--accent-color);
-            color: var(--accent-color);
-            transform: translateX(-3px);
         }
 
         .header-auth {
@@ -139,21 +98,13 @@
             gap: 10px;
         }
 
-        .user-badge {
-            font-family: var(--font-mono);
-            font-size: 0.85rem;
-            padding: 8px 12px;
-            border-radius: 8px;
-            background: rgba(0, 0, 0, 0.25);
-            border: 1px solid var(--glass-border);
-            color: var(--text-main);
-            min-width: 130px;
-            text-align: center;
+        .header-inline-form {
+            display: block;
+            margin: 0;
         }
 
-        .auth-view {
-            width: min(540px, 100%);
-            margin: 0;
+        .header-inline-form button {
+            margin-top: 0;
         }
 
         .auth-gate {
@@ -169,37 +120,9 @@
             -webkit-backdrop-filter: blur(6px);
         }
 
-        .auth-gate .glass-panel {
-            box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
-        }
-
-        .view-hidden {
-            display: none;
-        }
-
-        .auth-switch-link {
-            color: var(--accent-color);
-            text-decoration: none;
-            font-family: var(--font-mono);
-            font-size: 0.9rem;
-        }
-
-        .auth-switch-link:hover {
-            text-decoration: underline;
-        }
-
-        .auth-message {
-            font-family: var(--font-mono);
-            font-size: 0.85rem;
-            min-height: 1.2rem;
-        }
-
-        .auth-message.error {
-            color: var(--danger-color);
-        }
-
-        .auth-message.success {
-            color: var(--success-color);
+        .auth-view {
+            width: min(540px, 100%);
+            margin: 0;
         }
 
         .grid {
@@ -220,6 +143,7 @@
             display: flex;
             flex-direction: column;
             gap: 1rem;
+            box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
         }
 
         .panel-header {
@@ -227,10 +151,6 @@
             align-items: center;
             gap: 10px;
             margin-bottom: 0.5rem;
-        }
-
-        .panel-icon {
-            font-size: 1.5rem;
         }
 
         .panel-title {
@@ -276,7 +196,6 @@
             color: var(--accent-color);
         }
 
-        /* Form Styling */
         form {
             display: flex;
             flex-direction: column;
@@ -308,8 +227,7 @@
             width: 100%;
         }
 
-        input[type="text"]:focus,
-        input[type="password"]:focus {
+        input[type="text"]:focus, input[type="password"]:focus {
             border-color: var(--accent-color);
         }
 
@@ -329,11 +247,7 @@
             transition: background 0.2s;
         }
 
-        input[type="file"]::file-selector-button:hover {
-            background: rgba(255,255,255,0.15);
-        }
-
-        button {
+        button, .btn-label {
             background: rgba(0, 186, 188, 0.1);
             color: var(--accent-color);
             border: 1px solid rgba(0, 186, 188, 0.3);
@@ -346,74 +260,117 @@
             text-transform: uppercase;
             letter-spacing: 1px;
             margin-top: 5px;
+            display: inline-block;
+            text-align: center;
+            font-family: var(--font-main);
         }
 
-        button:hover {
+        button:hover, .btn-label:hover {
             background: var(--accent-color);
             color: var(--bg-color);
             box-shadow: 0 0 15px var(--accent-glow);
         }
 
-        button.btn-danger {
+        .btn-danger, .btn-danger-label {
             background: rgba(239, 68, 68, 0.1);
             color: var(--danger-color);
             border-color: rgba(239, 68, 68, 0.3);
         }
 
-        button.btn-danger:hover {
+        .btn-danger:hover, .btn-danger-label:hover {
             background: var(--danger-color);
             color: #fff;
             box-shadow: 0 0 15px rgba(239, 68, 68, 0.4);
         }
 
-        /* Terminal Output for JS Results */
-        .terminal-output {
-            background: #000;
-            border: 1px solid var(--glass-border);
-            border-radius: 6px;
-            padding: 12px;
+        .auth-switch-link {
+            color: var(--accent-color);
+            text-decoration: none;
+            font-family: var(--font-mono);
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+
+        .auth-switch-link:hover {
+            text-decoration: underline;
+        }
+
+        .route-state {
+            display: none;
+        }
+
+        .auth-msg {
+            display: none;
             font-family: var(--font-mono);
             font-size: 0.85rem;
-            color: var(--text-muted);
-            min-height: 60px;
-            display: none;
-            word-break: break-all;
-            white-space: pre-wrap;
+            margin-top: 0.25rem;
         }
+
+        .auth-msg.error {
+            color: var(--danger-color);
+        }
+
+        .auth-msg.success {
+            color: var(--success-color);
+        }
+
+        /* Default view: login gate */
+        #dashboardGrid { display: none; }
+        #authGate { display: flex; }
+        #loginView { display: block; }
+        #registerView { display: none; }
+        .btn-login { display: block; }
+        .btn-logout { display: none; }
+
+        /* Explicit register view */
+        #register:target ~ #authGate #loginView { display: none; }
+        #register:target ~ #authGate #registerView { display: block; }
+
+        /* Explicit login view */
+        #login:target ~ #authGate #loginView { display: block; }
+        #login:target ~ #authGate #registerView { display: none; }
+
+        /* Dashboard view after successful login */
+        #dashboard:target ~ .container #dashboardGrid { display: grid; }
+        #dashboard:target ~ #authGate { display: none; }
+        #dashboard:target ~ .container .header-auth .btn-login { display: none; }
+        #dashboard:target ~ .container .header-auth .btn-logout { display: block; }
+
+        /* Login error messages */
+        #login-no-user:target ~ #authGate #loginView { display: block; }
+        #login-no-user:target ~ #authGate #registerView { display: none; }
+        #login-no-user:target ~ #authGate #loginNoUserMsg { display: block; }
+
+        #login-bad-pass:target ~ #authGate #loginView { display: block; }
+        #login-bad-pass:target ~ #authGate #registerView { display: none; }
+        #login-bad-pass:target ~ #authGate #loginBadPassMsg { display: block; }
+
+        /* Register messages */
+        #register-exists:target ~ #authGate #loginView { display: none; }
+        #register-exists:target ~ #authGate #registerView { display: block; }
+        #register-exists:target ~ #authGate #registerExistsMsg { display: block; }
+
+        #register-ok:target ~ #authGate #loginView { display: none; }
+        #register-ok:target ~ #authGate #registerView { display: block; }
+        #register-ok:target ~ #authGate #registerOkMsg { display: block; }
 
         @media (max-width: 720px) {
-            header {
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 1rem;
-            }
-
-            .header-auth {
-                width: 100%;
-                justify-content: space-between;
-            }
-
-            .user-badge {
-                min-width: auto;
-                flex: 1;
-            }
-
-            .auth-gate {
-                padding: 1rem;
-            }
+            header { flex-direction: column; align-items: flex-start; gap: 1rem; }
+            .header-auth { width: 100%; justify-content: space-between; }
+            .auth-gate { padding: 1rem; }
         }
-
-        .terminal-output.success { color: var(--success-color); border-color: rgba(16, 185, 129, 0.3); }
-        .terminal-output.error { color: var(--danger-color); border-color: rgba(239, 68, 68, 0.3); }
-
-        .terminal-prefix::before {
-            content: '$ ';
-            color: var(--accent-color);
-        }
-
     </style>
 </head>
 <body>
+
+    <span id="login" class="route-state"></span>
+    <span id="register" class="route-state"></span>
+    <span id="dashboard" class="route-state"></span>
+    <span id="login-no-user" class="route-state"></span>
+    <span id="login-bad-pass" class="route-state"></span>
+    <span id="register-exists" class="route-state"></span>
+    <span id="register-ok" class="route-state"></span>
+
     <h1 class="hero-title">1337 <span>المخيخ</span></h1>
     <div class="bg-orb orb-1"></div>
     <div class="bg-orb orb-2"></div>
@@ -424,36 +381,36 @@
                 <br><br><h1>Dashboard</h1>
             </div>
             <div class="header-auth">
-                <div id="currentUser" class="user-badge">Guest</div>
-                <button id="loginBtn" type="button" onclick="goToLogin()">Login</button>
-                <button id="logoutBtn" type="button" class="btn-danger view-hidden" onclick="logoutUser()">Logout</button>
+                <a href="#login" class="btn-label btn-login">Login</a>
+                <form action="/logout" method="POST" class="header-inline-form btn-logout">
+                    <input type="hidden" name="logout" value="1">
+                    <button type="submit" class="btn-danger">Logout</button>
+                </form>
             </div>
         </header>
 
         <div id="dashboardGrid" class="grid">
-            <!-- Static Files -->
             <div class="glass-panel">
                 <div class="panel-header">
                     <h2 class="panel-title">Static Routes</h2>
                     <span class="method-badge get">GET</span>
                 </div>
                 <ul class="links-list">
-                    <li><a href="/uploads/" >/ (Folder Autoindex)</a></li>
-                    <li><a href="/Hello.html" >/Hello.html (Static File)</a></li>
-                    <li><a href="/non_existent_file.html" >/non_existent (404 Test)</a></li>
-                    <li><a href="/uploads/said.jpg" >/uploads/said.jpg </a></li>
-                    <li><a href="/Youtube" >/Youtube (301 Redirect)</a></li>
+                    <li><a href="/uploads/">/ (Folder Autoindex)</a></li>
+                    <li><a href="/Hello.html">/Hello.html (Static File)</a></li>
+                    <li><a href="/non_existent_file.html">/non_existent (404 Test)</a></li>
+                    <li><a href="/uploads/said.jpg">/uploads/said.jpg</a></li>
+                    <li><a href="/Youtube">/Youtube (301 Redirect)</a></li>
                 </ul>
             </div>
 
-            <!-- File Upload -->
             <div class="glass-panel">
                 <div class="panel-header">
                     <h2 class="panel-title">File Transfer</h2>
                     <span class="method-badge post">POST</span>
                 </div>
                 <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">Upload multipart/form-data to root.</p>
-                <form action="/" method="POST" enctype="multipart/form-data" >
+                <form action="/" method="POST" enctype="multipart/form-data">
                     <div class="input-group">
                         <label>Select File</label>
                         <input type="file" name="upload_file" required>
@@ -462,14 +419,13 @@
                 </form>
             </div>
 
-            <!-- CGI GET -->
             <div class="glass-panel">
                 <div class="panel-header">
                     <h2 class="panel-title">Python CGI Exec</h2>
                     <span class="method-badge get">GET</span>
                 </div>
                 <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">Pass Query Strings to script.</p>
-                <form action="/cgi-bin/test.py" method="GET" >
+                <form action="/cgi-bin/test.py" method="GET">
                     <div class="input-group">
                         <label>param: name</label>
                         <input type="text" name="name" placeholder="Enter evaluator name..." required>
@@ -482,14 +438,13 @@
                 </form>
             </div>
 
-            <!-- CGI POST -->
             <div class="glass-panel">
                 <div class="panel-header">
                     <h2 class="panel-title">PHP CGI Exec</h2>
                     <span class="method-badge post">POST</span>
                 </div>
                 <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">Send request body via stdin.</p>
-                <form action="/cgi-bin/test.php" method="POST" >
+                <form action="/cgi-bin/test.php" method="POST">
                     <div class="input-group">
                         <label>body: username</label>
                         <input type="text" name="username" placeholder="admin" required>
@@ -504,341 +459,71 @@
 
             <div class="glass-panel">
                 <div class="panel-header">
-                    <h2 class="panel-title">Session + Cookie Demo</h2>
-                    <span class="method-badge get">GET</span>
-                </div>
-                <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">
-                    HTML-only mock: users are stored in localStorage, active session in sessionStorage, and session token in cookie.
-                </p>
-                <button type="button" onclick="showSessionState()">Show Session State</button>
-                <div id="sessionStateResult" class="terminal-output terminal-prefix"></div>
-            </div>
-
-            <!-- Remote Delete -->
-            <div class="glass-panel">
-                <div class="panel-header">
                     <h2 class="panel-title">Remote Deletion</h2>
                     <span class="method-badge delete">DELETE</span>
                 </div>
                 <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">Target the /uploads/ location block.</p>
-                <div class="input-group" style="margin-bottom: 10px;">
-                    <label>Target Filename</label>
-                    <input type="text" id="deleteFileName" placeholder="e.g. test.txt">
-                </div>
-                <button class="btn-danger" onclick="testDelete()">Transmit DELETE Request</button>
-                
-                <div id="deleteResult" class="terminal-output terminal-prefix"></div>
+                <form action="/delete" method="POST">
+                    <input type="hidden" name="_method" value="DELETE">
+                    <div class="input-group" style="margin-bottom: 10px;">
+                        <label>Target Filename</label>
+                        <input type="text" name="filename" placeholder="e.g. test.txt" required>
+                    </div>
+                    <button type="submit" class="btn-danger">Transmit DELETE Request</button>
+                </form>
             </div>
         </div>
-
     </div>
 
     <section id="authGate" class="auth-gate">
         <section id="loginView" class="auth-view">
             <div class="glass-panel">
                 <div class="panel-header">
-                    <h2 class="panel-title">Login</h2>
+                    <h2 class="panel-title">Logi</h2>
                     <span class="method-badge post">AUTH</span>
                 </div>
-                <p style="font-size: 0.85rem; color: var(--text-muted);">Sign in to unlock dashboard actions.</p>
-                <form id="loginForm">
+                <p style="font-size: 0.85rem; color: var(--text-muted);">Logi bach tdkhol dashboard.</p>
+                <p id="loginNoUserMsg" class="auth-msg error">makaynch akhay, sir t9iyed!</p>
+                <p id="loginBadPassMsg" class="auth-msg error">Password ghalat.</p>
+                <form action="/login" method="POST">
                     <div class="input-group">
-                        <label>Username</label>
-                        <input id="loginUsername" type="text" autocomplete="username" required>
+                        <label>Smiya</label>
+                        <input type="text" name="username" autocomplete="username" required>
                     </div>
                     <div class="input-group">
-                        <label>Password</label>
-                        <input id="loginPassword" type="password" autocomplete="current-password" required>
+                        <label>Code</label>
+                        <input type="password" name="password" autocomplete="current-password" required>
                     </div>
-                    <button type="submit">Login</button>
+                    <button type="submit" style="width: 100%; box-sizing: border-box;">Logi</button>
                 </form>
-                <p id="loginMessage" class="auth-message"></p>
-                <a href="#" class="auth-switch-link" onclick="goToRegister(event)">User not registered? Register now</a>
+                <a href="#register" class="auth-switch-link" style="margin-top: 10px;">Mam9iyedch? T9iyed</a>
             </div>
         </section>
 
-        <section id="registerView" class="auth-view view-hidden">
+        <section id="registerView" class="auth-view">
             <div class="glass-panel">
                 <div class="panel-header">
-                    <h2 class="panel-title">Register</h2>
+                    <h2 class="panel-title">T9iyed</h2>
                     <span class="method-badge post">AUTH</span>
                 </div>
-                <p style="font-size: 0.85rem; color: var(--text-muted);">Create a local demo user then return to login.</p>
-                <form id="registerForm">
+                <p style="font-size: 0.85rem; color: var(--text-muted);">T9iyed lah y7fdek</p>
+                <p id="registerExistsMsg" class="auth-msg error">Had user kayn deja.</p>
+                <p id="registerOkMsg" class="auth-msg success">T9ayed bnejah. Sir login.</p>
+                <form action="/register" method="POST">
                     <div class="input-group">
-                        <label>Username</label>
-                        <input id="registerUsername" type="text" autocomplete="username" required>
+                        <label>Smiya Jdida</label>
+                        <input type="text" name="username" autocomplete="username" required>
                     </div>
                     <div class="input-group">
-                        <label>Password</label>
-                        <input id="registerPassword" type="password" autocomplete="new-password" required>
+                        <label>Code Jdid</label>
+                        <input type="password" name="password" autocomplete="new-password" required>
                     </div>
-                    <button type="submit">Register</button>
+                    <button type="submit" style="width: 100%; box-sizing: border-box;">Tsjel</button>
                 </form>
-                <p id="registerMessage" class="auth-message"></p>
-                <a href="#" class="auth-switch-link" onclick="goToLogin(event)">Already registered? Go to login</a>
+                <a href="#login" class="auth-switch-link" style="margin-top: 10px;">M9iyed? Sir dkhol</a>
             </div>
         </section>
     </section>
 
-    <script>
-        function safeJsonParse(value, fallback) {
-            try {
-                return JSON.parse(value);
-            } catch (error) {
-                return fallback;
-            }
-        }
-
-        function getUsersStore() {
-            return safeJsonParse(localStorage.getItem('demo_users') || '{}', {});
-        }
-
-        function saveUsersStore(users) {
-            localStorage.setItem('demo_users', JSON.stringify(users));
-        }
-
-        function setCookie(name, value, maxAgeSeconds) {
-            document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax`;
-        }
-
-        function getCookie(name) {
-            const all = document.cookie.split(';');
-            const prefix = `${name}=`;
-            for (let i = 0; i < all.length; i += 1) {
-                const token = all[i].trim();
-                if (token.indexOf(prefix) === 0)
-                    return decodeURIComponent(token.substring(prefix.length));
-            }
-            return '';
-        }
-
-        function deleteCookie(name) {
-            document.cookie = `${name}=; path=/; max-age=0; SameSite=Lax`;
-        }
-
-        function setAuthMessage(elementId, message, type) {
-            const el = document.getElementById(elementId);
-            el.innerText = message;
-            el.className = `auth-message ${type || ''}`.trim();
-        }
-
-        function clearAuthMessages() {
-            setAuthMessage('loginMessage', '', '');
-            setAuthMessage('registerMessage', '', '');
-        }
-
-        function isAuthenticated() {
-            const session = getCurrentSession();
-            const cookieSessionId = getCookie('demo_session_id');
-            return Boolean(session.username && session.sessionId && cookieSessionId === session.sessionId);
-        }
-
-        function showOnly(viewName) {
-            const authGate = document.getElementById('authGate');
-            const dashboard = document.getElementById('dashboardGrid');
-            const login = document.getElementById('loginView');
-            const register = document.getElementById('registerView');
-
-            authGate.classList.add('view-hidden');
-            dashboard.classList.add('view-hidden');
-            login.classList.add('view-hidden');
-            register.classList.add('view-hidden');
-
-            if (viewName === 'dashboard') {
-                dashboard.classList.remove('view-hidden');
-                return;
-            }
-
-            authGate.classList.remove('view-hidden');
-            if (viewName === 'login')
-                login.classList.remove('view-hidden');
-            if (viewName === 'register')
-                register.classList.remove('view-hidden');
-        }
-
-        function getCurrentSession() {
-            return safeJsonParse(sessionStorage.getItem('demo_session') || '{}', {});
-        }
-
-        function updateHeaderAuth() {
-            const currentUser = document.getElementById('currentUser');
-            const loginBtn = document.getElementById('loginBtn');
-            const logoutBtn = document.getElementById('logoutBtn');
-            const session = getCurrentSession();
-
-            if (isAuthenticated()) {
-                currentUser.innerText = session.username;
-                loginBtn.classList.add('view-hidden');
-                logoutBtn.classList.remove('view-hidden');
-            } else {
-                currentUser.innerText = 'Guest';
-                loginBtn.classList.remove('view-hidden');
-                logoutBtn.classList.add('view-hidden');
-            }
-        }
-
-        function goToLogin(event) {
-            if (event)
-                event.preventDefault();
-            clearAuthMessages();
-            showOnly('login');
-            document.getElementById('loginUsername').focus();
-        }
-
-        function goToRegister(event, errorMessage) {
-            if (event)
-                event.preventDefault();
-            clearAuthMessages();
-            if (errorMessage)
-                setAuthMessage('registerMessage', errorMessage, 'error');
-            showOnly('register');
-            document.getElementById('registerUsername').focus();
-        }
-
-        function goToDashboard(event) {
-            if (event)
-                event.preventDefault();
-            if (!isAuthenticated()) {
-                goToLogin();
-                return;
-            }
-            clearAuthMessages();
-            showOnly('dashboard');
-        }
-
-        function createSession(username) {
-            const token = `sess_${Date.now()}_${Math.random().toString(16).slice(2, 10)}`;
-            const session = {
-                username: username,
-                sessionId: token,
-                createdAt: Date.now()
-            };
-            sessionStorage.setItem('demo_session', JSON.stringify(session));
-            setCookie('demo_session_id', token, 3600);
-        }
-
-        function logoutUser() {
-            sessionStorage.removeItem('demo_session');
-            deleteCookie('demo_session_id');
-            updateHeaderAuth();
-            goToLogin();
-        }
-
-        function showSessionState() {
-            const resultDiv = document.getElementById('sessionStateResult');
-            const session = getCurrentSession();
-            const cookieSessionId = getCookie('demo_session_id') || '<empty>';
-            const username = session.username ? session.username : 'Guest';
-            const linked = (session.sessionId && cookieSessionId === session.sessionId) ? 'YES' : 'NO';
-
-            resultDiv.style.display = 'block';
-            resultDiv.className = 'terminal-output success terminal-prefix';
-            resultDiv.innerText = [
-                'AUTH_DEMO_MODE=HTML_ONLY',
-                `HEADER_USER=${username}`,
-                `COOKIE_demo_session_id=${cookieSessionId}`,
-                `SESSION_STORAGE_ID=${session.sessionId || '<empty>'}`,
-                `COOKIE_MATCHES_SESSION=${linked}`,
-                'NOTE=This is frontend mock logic for evaluation UI only.'
-            ].join('\n');
-        }
-
-        function handleRegisterSubmit(event) {
-            event.preventDefault();
-            const username = document.getElementById('registerUsername').value.trim();
-            const password = document.getElementById('registerPassword').value;
-
-            if (!username || !password) {
-                setAuthMessage('registerMessage', 'All fields are required.', 'error');
-                return;
-            }
-
-            const users = getUsersStore();
-            if (users[username]) {
-                setAuthMessage('registerMessage', 'Username already exists. Try another one.', 'error');
-                return;
-            }
-
-            users[username] = password;
-            saveUsersStore(users);
-            setAuthMessage('registerMessage', 'Registration success. Redirecting to login...', 'success');
-
-            setTimeout(function () {
-                goToLogin();
-                document.getElementById('loginUsername').value = username;
-            }, 700);
-        }
-
-        function handleLoginSubmit(event) {
-            event.preventDefault();
-            const username = document.getElementById('loginUsername').value.trim();
-            const password = document.getElementById('loginPassword').value;
-            const users = getUsersStore();
-
-            if (!users[username]) {
-                setAuthMessage('loginMessage', 'User not registered', 'error');
-                setTimeout(function () {
-                    goToRegister(null, 'User not registered');
-                    document.getElementById('registerUsername').value = username;
-                }, 700);
-                return;
-            }
-
-            if (users[username] !== password) {
-                setAuthMessage('loginMessage', 'Wrong password.', 'error');
-                return;
-            }
-
-            createSession(username);
-            setAuthMessage('loginMessage', 'Login successful. Redirecting to dashboard...', 'success');
-
-            setTimeout(function () {
-                updateHeaderAuth();
-                goToDashboard();
-            }, 700);
-        }
-
-        document.getElementById('loginForm').addEventListener('submit', handleLoginSubmit);
-        document.getElementById('registerForm').addEventListener('submit', handleRegisterSubmit);
-        updateHeaderAuth();
-        if (isAuthenticated())
-            showOnly('dashboard');
-        else
-            showOnly('login');
-
-        async function testDelete() {
-            const fileName = document.getElementById('deleteFileName').value.trim();
-            const resultDiv = document.getElementById('deleteResult');
-            
-            if (!fileName) {
-                resultDiv.style.display = 'block';
-                resultDiv.className = 'terminal-output error terminal-prefix';
-                resultDiv.innerText = 'Error: Target filename cannot be empty.';
-                return;
-            }
-
-            resultDiv.style.display = 'block';
-            resultDiv.className = 'terminal-output terminal-prefix';
-            resultDiv.innerText = `Sending DELETE /uploads/${fileName}...`;
-
-            try {
-                const response = await fetch(`/uploads/${fileName}`, {
-                    method: 'DELETE'
-                });
-                
-                if (response.ok) {
-                    resultDiv.className = 'terminal-output success terminal-prefix';
-                    resultDiv.innerText = `[${response.status} OK] Successfully unlinked /uploads/${fileName}`;
-                } else {
-                    resultDiv.className = 'terminal-output error terminal-prefix';
-                    resultDiv.innerText = `[${response.status} Failed] Server responded: ${response.statusText}`;
-                }
-            } catch (error) {
-                resultDiv.className = 'terminal-output error terminal-prefix';
-                resultDiv.innerText = `[Fatal Error] Connection refused or network error.`;
-            }
-        }
-    </script>
 </body>
 </html>

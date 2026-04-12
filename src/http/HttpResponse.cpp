@@ -1,11 +1,74 @@
 #include "../cgi/CGI.hpp"
+#include "../cgi/Session.hpp"
 #include <sstream>
 #include "HttpResponse.hpp"
 #include <cstdio>
 #include <cctype>
 #include <cerrno>
 
+//global variable to store users
+extern Session g_sessionManager;
+
+
 namespace {
+
+    
+    // In-memory demo users: username -> password.
+    std::map<std::string, std::string> g_users;
+
+    // Escape unsafe characters before embedding text into HTML.
+    std::string htmlEscape(const std::string& input)
+    {
+        std::string out;
+        for (size_t i = 0; i < input.size(); ++i)
+        {
+            char c = input[i];
+            if (c == '&') out += "&amp;";
+            else if (c == '<') out += "&lt;";
+            else if (c == '>') out += "&gt;";
+            else if (c == '"') out += "&quot;";
+            else if (c == '\'') out += "&#39;";
+            else out += c;
+        }
+        return out;
+    }
+
+    // Decode application/x-www-form-urlencoded values.
+    std::string urlDecode(const std::string& value)
+    {
+        std::string out;
+        for (size_t i = 0; i < value.size(); ++i)
+        {
+            if (value[i] == '+')
+            {
+                out += ' ';
+            }
+            else if (value[i] == '%' && i + 2 < value.size())
+            {
+                std::string hex = value.substr(i + 1, 2);
+                char decoded = static_cast<char>(std::strtol(hex.c_str(), NULL, 16));
+                out += decoded;
+                i += 2;
+            }
+            else
+            {
+                out += value[i];
+            }
+        }
+        return out;
+    }
+
+    // Extract only the SESSID value from a Set-Cookie header.
+    std::string extractSessIdFromSetCookie(const std::string& setCookie)
+    {
+        size_t p = setCookie.find("SESSID=");
+        if (p == std::string::npos) return "";
+        p += 7;
+        size_t end = setCookie.find(';', p);
+        if (end == std::string::npos) return setCookie.substr(p);
+        return setCookie.substr(p, end - p);
+    }
+
     std::string toLowerKey(const std::string& value)
     {
         std::string out = value;
@@ -159,6 +222,21 @@ bool HttpResponse::_runCgi(CGI& cgi, bool writeBody)
 
 void HttpResponse::handleGet() 
 {
+    const std::string path = _request.getPath();
+    if (path == "/")
+    {
+        std::string sid = g_sessionManager.extractSessionId(_request);
+        bool loggedIn = false;
+        if (!sid.empty() && g_sessionManager.exists(sid))
+            loggedIn = !g_sessionManager.get(sid, "username").empty();
+
+        if (loggedIn)
+            _redirectTo("/index.html#dashboard");
+        else
+            _redirectTo("/index.html#login");
+        return;
+    }
+
     std::string fullPath = _buildFullPath();
     struct stat fileInfo;
 
@@ -229,8 +307,26 @@ void HttpResponse::handleGet()
     }
 }
 
-void HttpResponse::handlePost() 
+void HttpResponse::handlePost()
 {
+    //check loging system
+    const std::string path = _request.getPath();
+
+    if (path == "/register")
+    {
+        _handleRegister();
+        return;
+    }
+    if (path == "/login")
+    {
+        _handleLogin();
+        return;
+    }
+    if (path == "/logout")
+    {
+        _handleLogout();
+        return;
+    }
     if (_location != NULL && !_location->getcgipass().empty()) {
         std::string fullPath = _buildFullPath();
         if (_isCgiFile(fullPath)) {
@@ -407,8 +503,164 @@ std::string HttpResponse::buildResponse()
             _statusCode = 501; 
     }
 
-    if (_statusCode >= 400) 
+    if (_statusCode >= 400 && _body.empty()) 
         _loadErrorPage();
 
     return generateFinalResponse();
+}
+
+
+//loging system
+bool HttpResponse::_parseFormUrlEncoded(std::map<std::string, std::string>& fields) const
+{
+    fields.clear();
+
+    const std::map<std::string, std::string>& headers = _request.getHeaders();
+    std::map<std::string, std::string>::const_iterator it = headers.find("content-type");
+    if (it == headers.end())
+        return false;
+
+    std::string ct = toLowerKey(it->second);
+    if (ct.find("application/x-www-form-urlencoded") == std::string::npos)
+        return false;
+
+    const std::string body = _request.getBody();
+    size_t start = 0;
+
+    while (start <= body.size())
+    {
+        size_t amp = body.find('&', start);
+        std::string pair;
+        if (amp == std::string::npos)
+            pair = body.substr(start);
+        else
+            pair = body.substr(start, amp - start);
+
+        if (!pair.empty())
+        {
+            size_t eq = pair.find('=');
+            std::string key = (eq == std::string::npos) ? pair : pair.substr(0, eq);
+            std::string val = (eq == std::string::npos) ? "" : pair.substr(eq + 1);
+            fields[urlDecode(key)] = urlDecode(val);
+        }
+
+        if (amp == std::string::npos)
+            break;
+        start = amp + 1;
+    }
+
+    return true;
+}
+
+std::string HttpResponse::_resolveSessionIdForAuth()
+{
+    std::string id = g_sessionManager.extractSessionId(_request);
+    if (!id.empty())
+        return id;
+
+    std::map<std::string, std::string>::iterator it = _headers.find("Set-Cookie");
+    if (it != _headers.end())
+    {
+        id = extractSessIdFromSetCookie(it->second);
+        if (!id.empty())
+            return id;
+    }
+
+    id = g_sessionManager.startSession(_request);
+    _headers["Set-Cookie"] = g_sessionManager.buildSetCookieHeader(id);
+    return id;
+}
+
+void HttpResponse::_redirectTo(const std::string& location)
+{
+    _statusCode = 302;
+    _headers["Location"] = location;
+    _body.clear();
+    _contentType.clear();
+    setContentLength(0);
+}
+
+void HttpResponse::_respondHtml(int status, const std::string& title, const std::string& message)
+{
+    _statusCode = status;
+    std::ostringstream ss;
+    ss << "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>"
+       << htmlEscape(title)
+       << "</title></head><body style=\"font-family: sans-serif; padding: 2rem;\">"
+       << "<h2>" << htmlEscape(title) << "</h2>"
+       << "<p>" << htmlEscape(message) << "</p>"
+       << "<a href=\"/index.html\">Back</a>"
+       << "</body></html>";
+
+    _body = ss.str();
+    _contentType = "text/html";
+    setContentLength(_body.size());
+}
+
+void HttpResponse::_handleRegister()
+{
+    std::map<std::string, std::string> fields;
+    if (!_parseFormUrlEncoded(fields))
+    {
+        _redirectTo("/index.html#register-exists");
+        return;
+    }
+
+    std::string username = fields["username"];
+    std::string password = fields["password"];
+
+    if (username.empty() || password.empty())
+    {
+        _redirectTo("/index.html#register-exists");
+        return;
+    }
+
+    if (g_users.find(username) != g_users.end())
+    {
+        _redirectTo("/index.html#register-exists");
+        return;
+    }
+
+    g_users[username] = password;
+    _redirectTo("/index.html#register-ok");
+}
+
+void HttpResponse::_handleLogin()
+{
+    std::map<std::string, std::string> fields;
+    if (!_parseFormUrlEncoded(fields))
+    {
+        _redirectTo("/index.html#login-bad-pass");
+        return;
+    }
+
+    std::string username = fields["username"];
+    std::string password = fields["password"];
+
+    std::map<std::string, std::string>::iterator it = g_users.find(username);
+    if (it == g_users.end())
+    {
+        _redirectTo("/index.html#login-no-user");
+        return;
+    }
+
+    if (it->second != password)
+    {
+        _redirectTo("/index.html#login-bad-pass");
+        return;
+    }
+
+    std::string sid = _resolveSessionIdForAuth();
+    g_sessionManager.set(sid, "username", username);
+    _redirectTo("/index.html#dashboard");
+}
+
+void HttpResponse::_handleLogout()
+{
+    std::string sid = g_sessionManager.extractSessionId(_request);
+    if (!sid.empty())
+        g_sessionManager.destroy(sid);
+
+    _headers["Set-Cookie"] = "SESSID=; Path=/; HttpOnly; Max-Age=0";
+    _redirectTo("/index.html#login");
 }
