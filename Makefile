@@ -1,7 +1,7 @@
 NAME        := webserv
 
 CXX         := c++
-CXXFLAGS    := -Wall -Wextra -Werror -fsanitize=address -std=c++98
+CXXFLAGS    := -Wall -Wextra -Werror -fsanitize=address 
 INCLUDES    := -I./src -I./src/cgi -I./src/http -I./src/server -I./src/config
 RM          := rm -rf
 
