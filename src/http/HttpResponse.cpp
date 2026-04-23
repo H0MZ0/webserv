@@ -206,19 +206,6 @@ bool HttpResponse::_runCgi(CGI& cgi, bool writeBody)
 void HttpResponse::handleGet() 
 {
     const std::string path = _request.getPath();
-    if (path == "/")
-    {
-        std::string sid = g_sessionManager.extractSessionId(_request);
-        bool loggedIn = false;
-        if (!sid.empty() && g_sessionManager.exists(sid))
-            loggedIn = !g_sessionManager.get(sid, "username").empty();
-
-        if (loggedIn)
-            _redirectTo("/index.html#dashboard");
-        else
-            _redirectTo("/index.html#login");
-        return;
-    }
 
     std::string fullPath = _buildFullPath();
     struct stat fileInfo;
@@ -272,18 +259,27 @@ void HttpResponse::handleGet()
         
         if (!indexFound) 
         {
-            if (_location && _location->getautoindex()) 
+            if (_location && _location->getautoindex())
             {
                 _body = _generateAutoindex(fullPath);
-                _statusCode = 200;
-                _contentType = "text/html";
-                setContentLength(_body.length());
-            } else 
+                if (_body.empty()) 
+                {
+                    _statusCode = 403; 
+                }
+                else 
+                {
+                    _statusCode = 200;
+                    _contentType = "text/html";
+                    setContentLength(_body.length());
+                }
+            }
+            else 
             {
                 _statusCode = 403;
             }
         }
-    } else 
+    } 
+    else 
     {
         readfile(fullPath);
         setContentType(fullPath);
@@ -292,6 +288,13 @@ void HttpResponse::handleGet()
 
 void HttpResponse::handlePost()
 {
+    // 1 - Check body size FIRST, before CGI or anything else!
+    if (_request.getBody().length() > _server.getmaxBody()) 
+    {
+        _statusCode = 413; 
+        return;
+    }
+
     //check loging system
     const std::string path = _request.getPath();
 
@@ -324,17 +327,12 @@ void HttpResponse::handlePost()
             return;
         }
     }
-    if (_request.getBody().length() > _server.getmaxBody()) 
-    {
-        _statusCode = 413; 
-        return;
-    }
 
     std::string uploadDir;
     if (_location != NULL && !_location->getuploadstore().empty()) 
         uploadDir = _location->getuploadstore();
     else 
-        uploadDir = "./www/uploads";
+        uploadDir = _server.getroot() + "/uploads";
 
     std::string fileName = _request.getPath().substr(_request.getPath().find_last_of("/") + 1);
     if (fileName.empty() || fileName == " ") fileName = "uploaded_file.bin";
@@ -453,6 +451,7 @@ std::string HttpResponse::generateFinalResponse()
     if (!_body.empty()) {
         response += _body;
     }
+    std::cout << response << std::endl;
     return response;
 }
 
@@ -488,7 +487,6 @@ std::string HttpResponse::buildResponse()
 
     if (_statusCode >= 400 && _body.empty()) 
         _loadErrorPage();
-
     return generateFinalResponse();
 }
 

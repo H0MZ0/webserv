@@ -2,27 +2,6 @@
 #include "../config/Server.hpp"
 #include "../config/Location.hpp"
 
-static bool _isMethodTokenChar(char c)
-{
-    if (std::isalnum(static_cast<unsigned char>(c)))
-        return true;
-    return (c == '!' || c == '#' || c == '$' || c == '%' || c == '&' ||
-            c == '\'' || c == '*' || c == '+' || c == '-' || c == '.' ||
-            c == '^' || c == '_' || c == '`' || c == '|' || c == '~');
-}
-
-static bool _isValidMethodToken(const std::string& method)
-{
-    if (method.empty())
-        return false;
-    for (size_t i = 0; i < method.size(); ++i)
-    {
-        if (!_isMethodTokenChar(method[i]))
-            return false;
-    }
-    return true;
-}
-
 std::string toLower(std::string s) 
 {
     for (size_t i = 0; i < s.length(); i++)
@@ -83,13 +62,6 @@ void HttpRequest::_handleRequestLine(const std::string& line)
     {
         _statusCode = 400; 
         _state = ERROR; 
-        return;
-    }
-
-    if (!_isValidMethodToken(m))
-    {
-        _statusCode = 400;
-        _state = ERROR;
         return;
     }
 

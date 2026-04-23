@@ -1,8 +1,3 @@
-/* ************************************************************************** */
-/*  HttpResponseParser.cpp                                                    */
-/*  Parsing: readfile, _loadErrorPage, _matchLocation, _buildFullPath,        */
-/*           _isMethodAllowed, _isCgiFile                                     */
-/* ************************************************************************** */
 
 #include "HttpResponse.hpp"
 #include <sstream>
@@ -30,14 +25,27 @@ void HttpResponse::_matchLocation() {
 std::string HttpResponse::_buildFullPath() 
 {
     std::string root;
-    std::string fullPath;
+    std::string locPath;
 
     if (_location != NULL && !_location->getroot().empty()) 
         root = _location->getroot();
     else 
         root = _server.getroot();
-    fullPath = root + _request.getPath();
-    return fullPath;
+
+    std::string reqPath = _request.getPath();
+    
+    if (_location != NULL) 
+    {
+        locPath = _location->getpath();
+        if (!locPath.empty() && locPath != "/" && reqPath.compare(0, locPath.length(), locPath) == 0) 
+        {
+            reqPath = reqPath.substr(locPath.length());
+            if (reqPath.empty()) 
+                reqPath = "/";
+        }
+    }
+
+    return root + reqPath;
 }
 
 bool HttpResponse::_isMethodAllowed(const std::string& method) {
