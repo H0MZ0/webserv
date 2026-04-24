@@ -70,7 +70,7 @@ void CGI::buildEnvironment(const HttpRequest& req, Server& srv, Location& loc) {
     _envVars["GATEWAY_INTERFACE"] = "CGI/1.1";
     _envVars["SERVER_SOFTWARE"] = "webserv/1.0";
     _envVars["SERVER_PROTOCOL"] = req.getHttpVersion().empty() ? "HTTP/1.1" : req.getHttpVersion();
-    _envVars["SERVER_NAME"] = srv.getservername();
+    _envVars["SERVER_NAME"] = (srv.getservernames())[0];
     _envVars["SERVER_PORT"] = portStream.str();
 
     _envVars["REQUEST_METHOD"] = req.getMethod();

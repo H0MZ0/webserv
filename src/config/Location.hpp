@@ -26,7 +26,7 @@ class Location
         std::pair<int, std::string>& getredirection();
         bool& getautoindex();
         
-        bool    parsPath(std::vector<std::string> &token, size_t &i, Server& server);
+        void    parsPath(std::vector<std::string> &token, size_t &i, Server& server);
         void    parsRoot(std::vector<std::string> &token, size_t &i);
         void    parsAllowMethods(std::vector<std::string> &token, size_t &i);
         void    parsAutoIndex(std::vector<std::string> &token, size_t &i);

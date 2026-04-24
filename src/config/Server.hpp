@@ -9,7 +9,7 @@ class Server
     private:
         std::string              host;
         std::string              root;
-        std::string              serverName;
+        std::vector<std::string>              serverNames;
         std::string              errorPage;
         int                      port;
         unsigned long            max_body;
@@ -19,7 +19,7 @@ class Server
         Server();
         int&                      getport();
         std::string&              gethost();
-        std::string&              getservername();
+        std::vector<std::string>&              getservernames();
         std::string&              getroot();
         unsigned long&            getmaxBody();
         std::vector<std::string>& getindex();

@@ -5,12 +5,10 @@ Location::Location() : path(""), root(""), uploadStore(""), autoindex(false)
     redirection.first = 0;
     redirection.second = "";
     allowMethods.push_back("GET");
-    // cgiPass.push_back("");
 }
 
-bool Location::parsPath(std::vector<std::string> &token, size_t &i, Server& server)
+void Location::parsPath(std::vector<std::string> &token, size_t &i, Server& server)
 {
-    bool result = true;
     i++;
     if (i >= token.size())
         throw std::runtime_error("Expected path value");
@@ -21,17 +19,13 @@ bool Location::parsPath(std::vector<std::string> &token, size_t &i, Server& serv
     for(size_t j = 0; j < locations.size(); j++)
     {
         if(locations[j].getpath() == locationPath)
-        {
-            result = false;
-            break;
-        }
+                std::runtime_error("Duplicate location in Server");
     }
     path = token[i];
     i++;
     if (i >= token.size() || token[i] != "{")
         throw std::runtime_error("Expected '{' after location path");
     i++;
-    return result;
 }
 
 void Location::parsRoot(std::vector<std::string> &token, size_t &i)

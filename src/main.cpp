@@ -17,12 +17,12 @@ int main(int ac, char **av)
     if (ac == 2)
     {
         std::vector<Server> servers;
-        std::vector<int> ListenSockets;
+        ListenFdMap listenFdToServers;
         try
         {
             parsingConfigFile(av[1], servers);
             log("Settings loaded completely");
-            startListenSocket(servers, ListenSockets);
+            startListenSocket(servers, listenFdToServers);
         }
         catch (const std::exception &e)
         {

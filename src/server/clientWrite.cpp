@@ -21,20 +21,20 @@ void sendHeaders(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
 
 void sendBodyChunk(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
 {    
-    size_t offset = client.resp_read - client.headers.length();   
-    std::ifstream file(client.body_path.c_str(), std::ios::in | std::ios::binary);
-    
-    if (!file.is_open())
+    if (!client.file.is_open())
     {
-        logError("Cannot find the file: " + client.body_path + " (ID: " + intToString(fd) + ")");
-        closeClient(fd, map);
-        return;
+        std::cout << client.body_path << std::endl;
+        client.file.open(client.body_path.c_str(), std::ios::in | std::ios::binary);
+        if (!client.file.is_open())
+        {
+            logError("Cannot find the file: " + client.body_path + " (ID: " + intToString(fd) + ")");
+            closeClient(fd, map);
+            return;
+        }
     }
-
-    file.seekg(offset);
     char buffer[8192]; 
-    file.read(buffer, sizeof(buffer));
-    std::streamsize b_send = file.gcount();
+    client.file.read(buffer, sizeof(buffer));
+    std::streamsize b_send = client.file.gcount();
 
     if (b_send > 0)
     {
@@ -47,13 +47,13 @@ void sendBodyChunk(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
         else if (b_sent < 0 && errno != EAGAIN && errno != EWOULDBLOCK)
         {
             logError("Failed sending piece of the file (ID: " + intToString(fd) + ")");
-            file.close();
+            client.file.close();
             closeClient(fd, map);
         }
     }
     else 
     {
-        file.close();
+        client.file.close();
         logClose("Task finished. Closing line for user " + intToString(fd));
         closeClient(fd, map);
     }
@@ -69,7 +69,6 @@ void handleClientWrite(std::map<int, ClientInfo>& map, int fd)
         sendBodyChunk(map, fd, client);
     else
     {
-        // No body to send, we are done sending headers. Close for HTTP/1.0.
         logClose("Task finished (no body). Closing line for user " + intToString(fd));
         closeClient(fd, map); 
     }

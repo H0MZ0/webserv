@@ -4,8 +4,8 @@ Server::Server()
 {
     port = 8000;
     host = "127.0.0.1";
-    root = "html";// should be pathin device ;
-    serverName = "webServer";
+    root = ".";
+    serverNames.push_back("webServer");
     max_body = 1048576;
     index.push_back("index.html");
     errorPage = "errorPages/default.html";
@@ -13,6 +13,7 @@ Server::Server()
 
 void Server::parsPort(std::vector<std::string> &token, size_t &i, std::vector<Server> &servers)
 {
+    (void)servers;
     i++;
     char *tmp = NULL;
     if (i >= token.size())
@@ -22,11 +23,6 @@ void Server::parsPort(std::vector<std::string> &token, size_t &i, std::vector<Se
         throw std::runtime_error("Invalid port number");
     if (port < 1 || port > 65535)
         throw std::runtime_error("Invalid port range");
-    for(size_t j = 0; j < servers.size() ; j++)
-    {
-        if(servers[j].getport() == port)
-            throw std::runtime_error("Duplicate port");
-    }
     i++;
     if (i >= token.size() || token[i] != ";")
         throw std::runtime_error("Expected ';' after port");
@@ -50,15 +46,13 @@ void Server::parsServerName(std::vector<std::string> &token, size_t &i)
     i++;
     if (i >= token.size())
         throw std::runtime_error("Expected server name");
-    serverName = "";
+    serverNames.clear();
     while (i < token.size() && token[i] != ";")
     {
-        if (!serverName.empty())
-            serverName += " ";
-        serverName += token[i];
+        serverNames.push_back(token[i]);
         i++;
     }
-    if (serverName.empty())
+    if (serverNames.empty())
         throw std::runtime_error("Expected at least one server name");
     if (i >= token.size() || token[i] != ";")
         throw std::runtime_error("Expected ';' after server_name");
@@ -137,7 +131,7 @@ void Server::parsIndex(std::vector<std::string> &token, size_t &i)
 void Server::parsLocation(std::vector<std::string> &token, size_t &i)
 {
     Location loc;
-    bool isValid = loc.parsPath(token, i, *this);
+    loc.parsPath(token, i, *this);
     while (i < token.size() && token[i] != "}")
     {
         if (token[i] == "root")
@@ -160,8 +154,6 @@ void Server::parsLocation(std::vector<std::string> &token, size_t &i)
     if (i >= token.size() || token[i] != "}")
         throw std::runtime_error("Expected '}' to close location block");
     i++;
-    if (isValid)
-        location.push_back(loc);
 }
 
 
@@ -175,9 +167,9 @@ std::string& Server::gethost()
     return host;
 }
 
-std::string& Server::getservername()
+std::vector<std::string>& Server::getservernames()
 {
-    return serverName;
+    return serverNames;
 }
 
 std::string& Server::getroot()

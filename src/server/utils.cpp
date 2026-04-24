@@ -7,12 +7,11 @@ std::string intToString(long long num)
     return ss.str();
 }
 
-void closefds(std::vector<int> &ListenSockets)
+void closefds(ListenFdMap &listenFdToServers)
 {
-    for (size_t i = 0; i < ListenSockets.size(); i++)
-    {
-        close(ListenSockets[i]);
-    }
+    for (ListenFdMap::iterator it = listenFdToServers.begin(); it != listenFdToServers.end(); ++it)
+        close(it->first);
+    listenFdToServers.clear();
 }
 
 void closeClient(int fd, std::map<int, ClientInfo>& map)
@@ -20,12 +19,13 @@ void closeClient(int fd, std::map<int, ClientInfo>& map)
     close(fd);
     if(map.find(fd) != map.end())
     {
+        map[fd].file.close();
         std::remove(map[fd].path.c_str());
         map.erase(fd);
     }
 }
 
-void cleanupAndExit(std::map<int, ClientInfo>& map, int fdepoll, std::vector<int>& ListenSockets)
+void cleanupAndExit(std::map<int, ClientInfo>& map, int fdepoll, ListenFdMap& listenFdToServers)
 {
     log("Tidying up before shutting down...");
     std::map<int, ClientInfo>::iterator it = map.begin();
@@ -37,6 +37,6 @@ void cleanupAndExit(std::map<int, ClientInfo>& map, int fdepoll, std::vector<int
     }
     map.clear();
     close(fdepoll);
-    closefds(ListenSockets);
+    closefds(listenFdToServers);
     logSuccess("System shut down cleanly. Goodbye! 👋");
 }
