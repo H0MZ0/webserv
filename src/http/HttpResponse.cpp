@@ -451,7 +451,6 @@ std::string HttpResponse::generateFinalResponse()
     if (!_body.empty()) {
         response += _body;
     }
-    std::cout << response << std::endl;
     return response;
 }
 

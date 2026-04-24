@@ -463,14 +463,43 @@
                     <span class="method-badge delete">DELETE</span>
                 </div>
                 <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px;">Target the /uploads/ location block.</p>
-                <form action="/delete" method="POST">
-                    <input type="hidden" name="_method" value="DELETE">
+                <form id="deleteForm" onsubmit="return sendDelete(event)">
                     <div class="input-group" style="margin-bottom: 10px;">
                         <label>Target Filename</label>
-                        <input type="text" name="filename" placeholder="e.g. test.txt" required>
+                        <input type="text" id="deleteFilename" placeholder="e.g. test.txt" required>
                     </div>
                     <button type="submit" class="btn-danger">Transmit DELETE Request</button>
                 </form>
+                <p id="deleteResult" style="font-family: var(--font-mono); font-size: 0.85rem; margin-top: 8px;"></p>
+                <script>
+                function sendDelete(e) {
+                    e.preventDefault();
+                    var filename = document.getElementById('deleteFilename').value;
+                    var resultEl = document.getElementById('deleteResult');
+                    resultEl.textContent = 'Sending DELETE...';
+                    resultEl.style.color = 'var(--text-muted)';
+                    var xhr = new XMLHttpRequest();
+                    xhr.open('DELETE', '/uploads/' + filename, true);
+                    xhr.onload = function() {
+                        if (xhr.status === 204) {
+                            resultEl.textContent = 'File deleted successfully (204)';
+                            resultEl.style.color = 'var(--success-color)';
+                        } else if (xhr.status === 404) {
+                            resultEl.textContent = 'File not found (404)';
+                            resultEl.style.color = 'var(--danger-color)';
+                        } else {
+                            resultEl.textContent = 'Error: ' + xhr.status + ' ' + xhr.statusText;
+                            resultEl.style.color = 'var(--danger-color)';
+                        }
+                    };
+                    xhr.onerror = function() {
+                        resultEl.textContent = 'Network error';
+                        resultEl.style.color = 'var(--danger-color)';
+                    };
+                    xhr.send();
+                    return false;
+                }
+                </script>
             </div>
         </div>
     </div>
