@@ -19,7 +19,7 @@ void Location::parsPath(std::vector<std::string> &token, size_t &i, Server& serv
     for(size_t j = 0; j < locations.size(); j++)
     {
         if(locations[j].getpath() == locationPath)
-                std::runtime_error("Duplicate location in Server");
+            throw std::runtime_error("Duplicate location in Server");
     }
     path = token[i];
     i++;

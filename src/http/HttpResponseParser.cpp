@@ -141,7 +141,7 @@ void HttpResponse::_loadErrorPage()
 {
     setreasonPhrase();
 
-    std::string errorPageStr = _server.geterrorpage();
+    std::string errorPageStr = (_server.geterrorpage())[0];// should modified 
     std::string errorPath = "";
 
     if (!errorPageStr.empty() && errorPageStr != "errorPages/default.html") {

@@ -24,7 +24,7 @@ void    parServerContent(std::vector<std::string> &token, size_t &i, std::vector
     while(i < token.size() && token[i] != "}")
     {
         if(token[i] == "listen")
-            server.parsPort(token, i, servers);
+            server.parsPort(token, i);
         else if(token[i] == "host")
             server.parsHost(token ,i);
         else if(token[i] == "server_name")

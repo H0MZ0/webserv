@@ -32,7 +32,7 @@ int main(int ac, char **av)
     }
     else
     {
-        std::cerr << "Usage: " << av[0] << " [configuration file]\n";
+        std::cerr << "Usage: " << av[0] << " [configuration file]\n";//change this 
         return 1;
     }
 }

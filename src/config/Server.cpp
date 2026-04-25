@@ -8,12 +8,11 @@ Server::Server()
     serverNames.push_back("webServer");
     max_body = 1048576;
     index.push_back("index.html");
-    errorPage = "errorPages/default.html";
+    errorPage[404] = "errorPages/default.html";
 }
 
-void Server::parsPort(std::vector<std::string> &token, size_t &i, std::vector<Server> &servers)
+void Server::parsPort(std::vector<std::string> &token, size_t &i)
 {
-    (void)servers;
     i++;
     char *tmp = NULL;
     if (i >= token.size())
@@ -71,13 +70,46 @@ void Server::parsRoot(std::vector<std::string> &token, size_t &i)
     i++;
 }
 
-void Server:: parsErrorPage(std::vector<std::string> &token, size_t &i)
+
+void Server::parsErrorPage(std::vector<std::string> &token, size_t &i)
 {
     i++;
     if (i >= token.size())
         throw std::runtime_error("Expected error code");
-    errorPage = token[i];
+        
+    std::vector<int> errorCodes;
+    std::string path;
+    
+    while (i < token.size())
+    {
+        char *ptr = NULL;
+        long code = std::strtol(token[i].c_str(), &ptr, 10);
+        
+        if (*ptr != '\0')
+        {
+            break;
+        }
+        
+        errorCodes.push_back((int)code);
+        i++;
+    }
+    
+    if (errorCodes.empty())
+        throw std::runtime_error("Expected at least one error code");
+        
+    if (i >= token.size())
+        throw std::runtime_error("Expected path for error_page");
+        
+    path = token[i];
     i++;
+    
+    for (size_t j = 0; j < errorCodes.size(); j++)
+    {
+        if (errorCodes[j] < 400 || errorCodes[j] > 599)
+            throw std::runtime_error("Invalid error code");
+        errorPage[errorCodes[j]] = path;
+    }
+    
     if (i >= token.size() || token[i] != ";")
         throw std::runtime_error("Expected ';' after error_page");
     i++;
@@ -101,6 +133,7 @@ void Server::parsMaxBody(std::vector<std::string> &token, size_t &i)
         else
             throw std::runtime_error("Invalid max body size unit");
     }
+    // why 
     if (size <= 0 || (static_cast<size_t>(size) * multiplier) > 10485760)
         throw std::runtime_error("Invalid max body size (Limit is 10MB)");
     max_body = size * multiplier;
@@ -154,6 +187,7 @@ void Server::parsLocation(std::vector<std::string> &token, size_t &i)
     if (i >= token.size() || token[i] != "}")
         throw std::runtime_error("Expected '}' to close location block");
     i++;
+    location.push_back(loc);
 }
 
 
@@ -192,7 +226,7 @@ std::vector<Location>& Server::getlocation()
     return location;
 }
 
-std::string& Server::geterrorpage()
+std::map<int ,std::string> & Server::geterrorpage()
 {
     return errorPage;
 }
