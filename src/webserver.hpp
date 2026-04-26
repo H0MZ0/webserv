@@ -57,7 +57,8 @@ class ClientInfo
     size_t        resp_read;
     std::string   headers; 
     std::string   body_path;
-    std::ifstream file;    
+    std::ifstream file;   
+    std::ofstream reqfile;  
 
     ClientInfo() : selected(NULL), cltime(0), resp_read(0){}
     ClientInfo(const ClientInfo& copy)
