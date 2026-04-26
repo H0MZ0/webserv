@@ -1,59 +1,40 @@
 #include "Session.hpp"
-#include <cstdlib>
-#include <cstdio>
 #include <sstream>
-#include <ctime>
 #include <fstream>
+#include <iomanip>
+#include <ctime>
 
 // ─── Session ID generation ───────────────────────────────────────────────────
 
-// Build a pseudo-random hex session ID (32 chars).
-// C++98 compatible — no <random>.
 static std::string generateId() {
     std::ifstream urandom("/dev/urandom", std::ios::binary);
+    std::ostringstream oss;
+    
     if (urandom) {
         char buf[16];
         urandom.read(buf, 16);
         if (urandom.gcount() == 16) {
-            std::ostringstream oss;
             for (int i = 0; i < 16; i++) {
-                char hex[3];
-                sprintf(hex, "%02x", (unsigned char)buf[i]);
-                oss << hex;
+                oss << std::hex << std::setw(2) << std::setfill('0') 
+                    << (int)(unsigned char)buf[i];
             }
             return oss.str();
         }
     }
-
-    static bool seeded = false;
-    if (!seeded) { std::srand((unsigned)std::time(NULL) ^ (unsigned)clock()); seeded = true; }
-
-    std::ostringstream oss;
-    for (int i = 0; i < 8; i++) {
-        unsigned int val = (unsigned int)std::rand();
-        char buf[9];
-        sprintf(buf, "%08x", val);
-        oss << buf;
-    }
-    return oss.str();
+    return ""; 
 }
 
 // ─── Public API ─────────────────────────────────────────────────────────────
 
-// Look for an existing session cookie in the request.
-// If none found or expired, create a new session.
-// Returns the session ID.
 std::string Session::startSession(const HttpRequest& req) {
-    // Default lifetime if not set
     if (_lifetime == 0) _lifetime = 3600;
 
     std::string id = extractSessionId(req);
     if (!id.empty() && exists(id))
         return id;
 
-    // New session
     id = generateId();
-    _sessions[id];   // empty map
+    _sessions[id];   
     _expiry[id] = std::time(NULL) + _lifetime;
     return id;
 }
@@ -87,12 +68,11 @@ std::string Session::buildSetCookieHeader(const std::string& id) const {
 
 void Session::set(const std::string& id, const std::string& key, const std::string& val) {
     _sessions[id][key] = val;
-    _expiry[id] = std::time(NULL) + _lifetime;   // refresh
+    _expiry[id] = std::time(NULL) + _lifetime;   
 }
 
 std::string Session::get(const std::string& id, const std::string& key) const {
-    std::map<std::string, std::map<std::string,std::string> >::const_iterator it =
-        _sessions.find(id);
+    std::map<std::string, std::map<std::string,std::string> >::const_iterator it = _sessions.find(id);
     if (it == _sessions.end()) return "";
     std::map<std::string,std::string>::const_iterator jt = it->second.find(key);
     return jt != it->second.end() ? jt->second : "";
