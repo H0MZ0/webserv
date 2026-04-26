@@ -92,39 +92,6 @@
             -webkit-text-fill-color: transparent;
         }
 
-        .header-auth {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .header-inline-form {
-            display: block;
-            margin: 0;
-        }
-
-        .header-inline-form button {
-            margin-top: 0;
-        }
-
-        .auth-gate {
-            position: fixed;
-            inset: 0;
-            z-index: 999;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 1.5rem;
-            background: rgba(8, 12, 20, 0.76);
-            backdrop-filter: blur(6px);
-            -webkit-backdrop-filter: blur(6px);
-        }
-
-        .auth-view {
-            width: min(540px, 100%);
-            margin: 0;
-        }
-
         .grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
@@ -214,7 +181,7 @@
             font-family: var(--font-mono);
         }
 
-        input[type="text"], input[type="password"], input[type="file"] {
+        input[type="text"], input[type="file"] {
             background: rgba(0,0,0,0.3);
             border: 1px solid var(--glass-border);
             border-radius: 6px;
@@ -227,7 +194,7 @@
             width: 100%;
         }
 
-        input[type="text"]:focus, input[type="password"]:focus {
+        input[type="text"]:focus {
             border-color: var(--accent-color);
         }
 
@@ -247,7 +214,7 @@
             transition: background 0.2s;
         }
 
-        button, .btn-label {
+        button {
             background: rgba(0, 186, 188, 0.1);
             color: var(--accent-color);
             border: 1px solid rgba(0, 186, 188, 0.3);
@@ -265,111 +232,30 @@
             font-family: var(--font-main);
         }
 
-        button:hover, .btn-label:hover {
+        button:hover {
             background: var(--accent-color);
             color: var(--bg-color);
             box-shadow: 0 0 15px var(--accent-glow);
         }
 
-        .btn-danger, .btn-danger-label {
+        .btn-danger {
             background: rgba(239, 68, 68, 0.1);
             color: var(--danger-color);
             border-color: rgba(239, 68, 68, 0.3);
         }
 
-        .btn-danger:hover, .btn-danger-label:hover {
+        .btn-danger:hover {
             background: var(--danger-color);
             color: #fff;
             box-shadow: 0 0 15px rgba(239, 68, 68, 0.4);
         }
 
-        .auth-switch-link {
-            color: var(--accent-color);
-            text-decoration: none;
-            font-family: var(--font-mono);
-            font-size: 0.9rem;
-            cursor: pointer;
-        }
-
-        .auth-switch-link:hover {
-            text-decoration: underline;
-        }
-
-        .route-state {
-            display: none;
-        }
-
-        .auth-msg {
-            display: none;
-            font-family: var(--font-mono);
-            font-size: 0.85rem;
-            margin-top: 0.25rem;
-        }
-
-        .auth-msg.error {
-            color: var(--danger-color);
-        }
-
-        .auth-msg.success {
-            color: var(--success-color);
-        }
-
-        /* Default view: login gate */
-        #dashboardGrid { display: none; }
-        #authGate { display: flex; }
-        #loginView { display: block; }
-        #registerView { display: none; }
-        .btn-login { display: block; }
-        .btn-logout { display: none; }
-
-        /* Explicit register view */
-        #register:target ~ #authGate #loginView { display: none; }
-        #register:target ~ #authGate #registerView { display: block; }
-
-        /* Explicit login view */
-        #login:target ~ #authGate #loginView { display: block; }
-        #login:target ~ #authGate #registerView { display: none; }
-
-        /* Dashboard view after successful login */
-        #dashboard:target ~ .container #dashboardGrid { display: grid; }
-        #dashboard:target ~ #authGate { display: none; }
-        #dashboard:target ~ .container .header-auth .btn-login { display: none; }
-        #dashboard:target ~ .container .header-auth .btn-logout { display: block; }
-
-        /* Login error messages */
-        #login-no-user:target ~ #authGate #loginView { display: block; }
-        #login-no-user:target ~ #authGate #registerView { display: none; }
-        #login-no-user:target ~ #authGate #loginNoUserMsg { display: block; }
-
-        #login-bad-pass:target ~ #authGate #loginView { display: block; }
-        #login-bad-pass:target ~ #authGate #registerView { display: none; }
-        #login-bad-pass:target ~ #authGate #loginBadPassMsg { display: block; }
-
-        /* Register messages */
-        #register-exists:target ~ #authGate #loginView { display: none; }
-        #register-exists:target ~ #authGate #registerView { display: block; }
-        #register-exists:target ~ #authGate #registerExistsMsg { display: block; }
-
-        #register-ok:target ~ #authGate #loginView { display: none; }
-        #register-ok:target ~ #authGate #registerView { display: block; }
-        #register-ok:target ~ #authGate #registerOkMsg { display: block; }
-
         @media (max-width: 720px) {
             header { flex-direction: column; align-items: flex-start; gap: 1rem; }
-            .header-auth { width: 100%; justify-content: space-between; }
-            .auth-gate { padding: 1rem; }
         }
     </style>
 </head>
 <body>
-
-    <span id="login" class="route-state"></span>
-    <span id="register" class="route-state"></span>
-    <span id="dashboard" class="route-state"></span>
-    <span id="login-no-user" class="route-state"></span>
-    <span id="login-bad-pass" class="route-state"></span>
-    <span id="register-exists" class="route-state"></span>
-    <span id="register-ok" class="route-state"></span>
 
     <h1 class="hero-title">1337 <span>المخيخ</span></h1>
     <div class="bg-orb orb-1"></div>
@@ -379,13 +265,6 @@
         <header>
             <div class="header-titles">
                 <br><br><h1>Dashboard</h1>
-            </div>
-            <div class="header-auth">
-                <a href="#login" class="btn-label btn-login">Login</a>
-                <form action="/logout" method="POST" class="header-inline-form btn-logout">
-                    <input type="hidden" name="logout" value="1">
-                    <button type="submit" class="btn-danger">Logout</button>
-                </form>
             </div>
         </header>
 
@@ -503,56 +382,6 @@
             </div>
         </div>
     </div>
-
-    <section id="authGate" class="auth-gate">
-        <section id="loginView" class="auth-view">
-            <div class="glass-panel">
-                <div class="panel-header">
-                    <h2 class="panel-title">Logi</h2>
-                    <span class="method-badge post">AUTH</span>
-                </div>
-                <p style="font-size: 0.85rem; color: var(--text-muted);">Logi bach tdkhol dashboard.</p>
-                <p id="loginNoUserMsg" class="auth-msg error">makaynch akhay, sir t9iyed!</p>
-                <p id="loginBadPassMsg" class="auth-msg error">Password ghalat.</p>
-                <form action="/login" method="POST">
-                    <div class="input-group">
-                        <label>Smiya</label>
-                        <input type="text" name="username" autocomplete="username" required>
-                    </div>
-                    <div class="input-group">
-                        <label>Code</label>
-                        <input type="password" name="password" autocomplete="current-password" required>
-                    </div>
-                    <button type="submit" style="width: 100%; box-sizing: border-box;">Logi</button>
-                </form>
-                <a href="#register" class="auth-switch-link" style="margin-top: 10px;">Mam9iyedch? T9iyed</a>
-            </div>
-        </section>
-
-        <section id="registerView" class="auth-view">
-            <div class="glass-panel">
-                <div class="panel-header">
-                    <h2 class="panel-title">T9iyed</h2>
-                    <span class="method-badge post">AUTH</span>
-                </div>
-                <p style="font-size: 0.85rem; color: var(--text-muted);">T9iyed lah y7fdek</p>
-                <p id="registerExistsMsg" class="auth-msg error">Had user kayn deja.</p>
-                <p id="registerOkMsg" class="auth-msg success">T9ayed bnejah. Sir login.</p>
-                <form action="/register" method="POST">
-                    <div class="input-group">
-                        <label>Smiya Jdida</label>
-                        <input type="text" name="username" autocomplete="username" required>
-                    </div>
-                    <div class="input-group">
-                        <label>Code Jdid</label>
-                        <input type="password" name="password" autocomplete="new-password" required>
-                    </div>
-                    <button type="submit" style="width: 100%; box-sizing: border-box;">Tsjel</button>
-                </form>
-                <a href="#login" class="auth-switch-link" style="margin-top: 10px;">M9iyed? Sir dkhol</a>
-            </div>
-        </section>
-    </section>
 
 </body>
 </html>

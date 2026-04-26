@@ -54,4 +54,6 @@ class HttpRequest {
         void setHeader(const std::string& key, const std::string& value);
 };
 
+std::string toLower(std::string s);
+
 #endif

@@ -66,14 +66,6 @@ class HttpResponse
         std::string generateFinalResponse();
         std::string getResponseFilePath() const;
         void setHeader(const std::string& key, const std::string& value);
-
-        bool _parseFormUrlEncoded(std::map<std::string, std::string>& fields) const;
-        std::string _resolveSessionIdForAuth();
-        void _redirectTo(const std::string& location);
-        void _handleRegister();
-        void _handleLogin();
-        void _handleLogout();
-
 };
 
 #endif

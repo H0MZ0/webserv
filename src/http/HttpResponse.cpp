@@ -6,71 +6,16 @@
 #include <cctype>
 #include <cerrno>
 
-//global variable to store users
-extern Session g_sessionManager;
-
-
-namespace {
-
-    
-    // In-memory demo users: username -> password.
-    std::map<std::string, std::string> g_users;
-
-    // Decode application/x-www-form-urlencoded values.
-    std::string urlDecode(const std::string& value)
-    {
-        std::string out;
-        for (size_t i = 0; i < value.size(); ++i)
-        {
-            if (value[i] == '+')
-            {
-                out += ' ';
-            }
-            else if (value[i] == '%' && i + 2 < value.size())
-            {
-                std::string hex = value.substr(i + 1, 2);
-                char decoded = static_cast<char>(std::strtol(hex.c_str(), NULL, 16));
-                out += decoded;
-                i += 2;
-            }
-            else
-            {
-                out += value[i];
-            }
-        }
-        return out;
-    }
-
-    // Extract only the SESSID value from a Set-Cookie header.
-    std::string extractSessIdFromSetCookie(const std::string& setCookie)
-    {
-        size_t p = setCookie.find("SESSID=");
-        if (p == std::string::npos) return "";
-        p += 7;
-        size_t end = setCookie.find(';', p);
-        if (end == std::string::npos) return setCookie.substr(p);
-        return setCookie.substr(p, end - p);
-    }
-
-    std::string toLowerKey(const std::string& value)
-    {
-        std::string out = value;
-        for (size_t i = 0; i < out.size(); ++i)
-            out[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(out[i])));
-        return out;
-    }
-
-    bool parseStatusHeader(const std::string& statusLine, int& code)
-    {
-        std::istringstream iss(statusLine);
-        int parsed = 0;
-        if (!(iss >> parsed))
-            return false;
-        if (parsed < 100 || parsed > 599)
-            return false;
-        code = parsed;
-        return true;
-    }
+bool parseStatusHeader(const std::string& statusLine, int& code)
+{
+    std::istringstream iss(statusLine);
+    int parsed = 0;
+    if (!(iss >> parsed))
+        return false;
+    if (parsed < 100 || parsed > 599)
+        return false;
+    code = parsed;
+    return true;
 }
 
 HttpResponse::HttpResponse(HttpRequest req, Server& srv) 
@@ -107,7 +52,7 @@ void HttpResponse::_applyCgiHeaders(const std::map<std::string, std::string>& cg
 
     for (std::map<std::string, std::string>::const_iterator it = cgiHeaders.begin(); it != cgiHeaders.end(); ++it)
     {
-        const std::string lowerKey = toLowerKey(it->first);
+        const std::string lowerKey = toLower(it->first);
         if (lowerKey == "status")
         {
             int parsedStatus = 0;
@@ -298,21 +243,6 @@ void HttpResponse::handlePost()
     //check loging system
     const std::string path = _request.getPath();
 
-    if (path == "/register")
-    {
-        _handleRegister();
-        return;
-    }
-    if (path == "/login")
-    {
-        _handleLogin();
-        return;
-    }
-    if (path == "/logout")
-    {
-        _handleLogout();
-        return;
-    }
     if (_location != NULL && !_location->getcgipass().empty()) {
         std::string fullPath = _buildFullPath();
         if (_isCgiFile(fullPath)) {
@@ -487,146 +417,4 @@ std::string HttpResponse::buildResponse()
     if (_statusCode >= 400 && _body.empty()) 
         _loadErrorPage();
     return generateFinalResponse();
-}
-
-
-//kanakhod header wkanhez menno user w password
-bool HttpResponse::_parseFormUrlEncoded(std::map<std::string, std::string>& fields) const
-{
-    fields.clear();
-
-    //all request content
-    const std::map<std::string, std::string>& headers = _request.getHeaders();
-    std::map<std::string, std::string>::const_iterator it = headers.find("content-type");
-    if (it == headers.end()) //if i dont have content-type
-        return false;
-
-    std::string ct = toLowerKey(it->second);
-    if (ct.find("application/x-www-form-urlencoded") == std::string::npos)
-        return false;
-
-    //user and password
-    const std::string body = _request.getBody();
-    size_t start = 0;
-
-    while (start <= body.size())
-    {
-        std::string pair;
-        size_t amp = body.find('&', start);
-        if (amp == std::string::npos) //makaynch &
-            pair = body.substr(start);
-        else
-            pair = body.substr(start, amp - start);
-
-        if (!pair.empty())
-        {
-            size_t eq = pair.find('=');
-            std::string key = (eq == std::string::npos) ? pair : pair.substr(0, eq); //get key
-            std::string val = (eq == std::string::npos) ? "" : pair.substr(eq + 1); //get value after =
-            fields[urlDecode(key)] = urlDecode(val);
-        }
-
-        if (amp == std::string::npos)
-            break;
-        start = amp + 1;
-    }
-
-    return true;
-}
-
-std::string HttpResponse::_resolveSessionIdForAuth()
-{
-    std::string id = g_sessionManager.extractSessionId(_request); // kanakhod session id mn cookie
-    std::cout << "id: " << id << std::endl;
-    if (!id.empty())
-        return id;
-    // lamakanch id 9leb 3la Set-Cookie whezo menno
-    std::map<std::string, std::string>::iterator it = _headers.find("Set-Cookie");
-    if (it != _headers.end())
-    {
-        id = extractSessIdFromSetCookie(it->second);
-        if (!id.empty())
-            return id;
-    }
-
-    id = g_sessionManager.startSession(_request); // lamakanch gad new ID
-    _headers["Set-Cookie"] = g_sessionManager.buildSetCookieHeader(id); // ktb ID f cookie
-    return id;
-}
-
-void HttpResponse::_redirectTo(const std::string& location)
-{
-    _statusCode = 302;
-    _headers["Location"] = location;
-    _body.clear();
-    _contentType.clear();
-    setContentLength(0);
-}
-
-void HttpResponse::_handleRegister()
-{
-    std::map<std::string, std::string> fields;
-    if (!_parseFormUrlEncoded(fields)) // lafila parse redirect l register
-    {
-        _redirectTo("/index.html#register-exists");
-        return;
-    }
-
-    std::string username = fields["username"];
-    std::string password = fields["password"];
-
-    if (username.empty() || password.empty()) // lakan wa7d khawi rje3 l register
-    {
-        _redirectTo("/index.html#register-exists");
-        return;
-    }
-
-    if (g_users.find(username) != g_users.end()) // lakan user deja kayn rje3 l register
-    {
-        _redirectTo("/index.html#register-exists");
-        return;
-    }
-
-    g_users[username] = password; // save new user
-    _redirectTo("/index.html#register-ok");
-}
-
-void HttpResponse::_handleLogin()
-{
-    std::map<std::string, std::string> fields;
-    if (!_parseFormUrlEncoded(fields)) // lafila parse rje3 bad loging
-    {
-        _redirectTo("/index.html#login-bad-pass");
-        return;
-    }
-
-    std::string username = fields["username"];
-    std::string password = fields["password"];
-
-    std::map<std::string, std::string>::iterator it = g_users.find(username);
-    if (it == g_users.end()) // lamakanch user red login-no-user
-    {
-        _redirectTo("/index.html#login-no-user");
-        return;
-    }
-
-    if (it->second != password) // lakan code ghalat
-    {
-        _redirectTo("/index.html#login-bad-pass");
-        return;
-    }
-
-    std::string sid = _resolveSessionIdForAuth(); // gad new session ID
-    g_sessionManager.set(sid, "username", username); // store all this
-    _redirectTo("/index.html#dashboard"); // dkhol dashboard
-}
-
-void HttpResponse::_handleLogout()
-{
-    std::string sid = g_sessionManager.extractSessionId(_request); // jbed cookie
-    if (!sid.empty()) // lakan ms7o
-        g_sessionManager.destroy(sid);
-
-    _headers["Set-Cookie"] = "SESSID=; Path=/; HttpOnly; Max-Age=0"; // set headers l default
-    _redirectTo("/index.html#login"); // redirect l loging
 }
