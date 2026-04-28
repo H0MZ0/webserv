@@ -108,9 +108,10 @@ void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd)
             setMapResponse(map, fd, fdepoll);
         }
     }
-    else if(bytes_read == 0)
+    else if(bytes_read == 0 || bytes_read == -1)
     {
-        logClose("User left quietly, ID: " + intToString(fd));
+        // logClose("User left quietly, ID: " + intToString(fd));
         closeClient(fd, map);
     }
+    
 }

@@ -123,9 +123,11 @@ void Server::parsMaxBody(std::vector<std::string> &token, size_t &i)
     std::string value = token[i];
     char *ptr = NULL;
     long size = std::strtol(value.c_str(), &ptr, 10);
-    long multiplier = 1;
+    size_t multiplier = 1;
     if (*ptr != '\0')
     {
+        if ((*ptr == 'G' || *ptr == 'g') && *(ptr + 1) == '\0')
+            multiplier = 1024 * 1024 * 1024;
         if ((*ptr == 'M' || *ptr == 'm') && *(ptr + 1) == '\0')
             multiplier = 1024 * 1024;
         else if ((*ptr == 'K' || *ptr == 'k') && *(ptr + 1) == '\0')
@@ -134,12 +136,13 @@ void Server::parsMaxBody(std::vector<std::string> &token, size_t &i)
             throw std::runtime_error("Invalid max body size unit");
     }
     // why 
-    if (size <= 0 || (static_cast<size_t>(size) * multiplier) > 10485760)
-        throw std::runtime_error("Invalid max body size (Limit is 10MB)");
+    // if (size <= 0 || (static_cast<size_t>(size) * multiplier) > 10485760)
+    //     throw std::runtime_error("Invalid max body size (Limit is 10MB)");
     max_body = size * multiplier;
     i++;
     if (i >= token.size() || token[i] != ";")
         throw std::runtime_error("Expected ';' after client_max_body_size");
+    std::cout << max_body << "\n\n\n\n\n";
     i++;
 }
 
@@ -211,7 +214,7 @@ std::string& Server::getroot()
     return root;
 }
 
-unsigned long& Server::getmaxBody()
+size_t& Server::getmaxBody()
 {
     return max_body;
 }

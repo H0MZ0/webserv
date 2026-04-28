@@ -12,7 +12,7 @@ class Server
         std::vector<std::string>              serverNames;
         std::map<int, std::string>              errorPage;
         int                      port;
-        unsigned long            max_body;
+        size_t            max_body;
         std::vector<std::string> index;
         std::vector<Location>    location;
     public:
@@ -21,7 +21,7 @@ class Server
         std::string&              gethost();
         std::vector<std::string>&              getservernames();
         std::string&              getroot();
-        unsigned long&            getmaxBody();
+        size_t&            getmaxBody();
         std::vector<std::string>& getindex();
         std::vector<Location>&    getlocation();
         std::map<int, std::string>&              geterrorpage();

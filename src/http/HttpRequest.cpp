@@ -265,7 +265,7 @@ void HttpRequest::setHeader(const std::string& key, const std::string& value) {
     _headers[lowerKey] = value;
 }
 
-unsigned long HttpRequest::_getMaxBodySize() const
+size_t HttpRequest::_getMaxBodySize() const
 {
     if (!_serverConfig) 
         return 1048576; 

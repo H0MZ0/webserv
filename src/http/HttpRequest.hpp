@@ -32,7 +32,7 @@ class HttpRequest {
         void _handleHeader(const std::string& line);
         void _parseChunkedBody();
         std::string _decodePercent(std::string uri);
-        unsigned long _getMaxBodySize() const;
+        size_t _getMaxBodySize() const;
 
     public :
         HttpRequest() : _serverConfig(NULL), _contentLength(0), _statusCode(200), _chunked(false), _state(REQUEST_LINE) {}                                                                   

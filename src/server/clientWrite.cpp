@@ -11,7 +11,7 @@ void sendHeaders(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
         client.resp_read += bytes_sent;
         client.cltime = time(0); 
     }
-    else if (bytes_sent < 0)
+    else if (bytes_sent <= 0)
     {
         logError("Failed to send top information (ID: " + intToString(fd) + ")");
         logClose("Line broken unexpectedly (ID: " + intToString(fd) + ")");
@@ -44,7 +44,7 @@ void sendBodyChunk(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
             client.resp_read += b_sent;
             client.cltime = time(0); 
         }
-        else if (b_sent < 0)
+        else if (b_sent <= 0)
         {
             logError("Failed sending piece of the file (ID: " + intToString(fd) + ")");
             client.file.close();
