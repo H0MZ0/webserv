@@ -2,34 +2,28 @@
 
 Session g_sessionManager;
 
-static std::string stripPort(const std::string& host)
+std::string stripPort(const std::string& host)
 {
     size_t colon = host.find(':');
     if (colon == std::string::npos)
         return host;
     return host.substr(0, colon);
+    /*
+    "example.com"        → colon = npos → return "example.com"  ✓
+    "example.com:8080"   → colon = 11   → return "example.com"  ✓
+    */
 }
 
-static std::string toLowerStr(const std::string& s)
-{
-    //convert all to lowrcase RFC rule
-    std::string out = s;
-    for (size_t i = 0; i < out.size(); ++i)
-        out[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(out[i])));
-    return out;
-}
-static Server* pickServerByHost(const std::vector<Server*>& candidates, const HttpRequest& req)
-{
-    if (candidates.empty())
-        return NULL;
 
+Server* pickServerByHost(const std::vector<Server*>& candidates, const HttpRequest& req)
+{
     const std::map<std::string, std::string>& headers = req.getHeaders();
     std::map<std::string, std::string>::const_iterator hostIt = headers.find("host");
 
     std::string cleanedHost;
     if (hostIt != headers.end())
-        cleanedHost = toLowerStr(stripPort(hostIt->second));
-
+        cleanedHost = stripPort(hostIt->second);
+    // in http 1.0 i snor obligatoir sending  host with reqeust 
     if (!cleanedHost.empty())
     {
         for (size_t i = 0; i < candidates.size(); ++i)
@@ -37,11 +31,12 @@ static Server* pickServerByHost(const std::vector<Server*>& candidates, const Ht
             std::vector<std::string>& names = candidates[i]->getservernames();
             for (size_t j = 0; j < names.size(); ++j)
             {
-                if (toLowerStr(names[j]) == cleanedHost)
+                if (names[j] == cleanedHost)
                     return candidates[i];
             }
         }
     }
+    logWarning("Host header no match found, defaulting to first server candidate for user request");
     return candidates[0];
 }
 
@@ -50,12 +45,6 @@ void setMapResponse(std::map<int, ClientInfo>& map, int fd, int fdepoll)
     ClientInfo& client = map[fd];
 
     client.selected = pickServerByHost(client.candidates, client.req);
-    if (client.selected == NULL)
-    {
-        logError("No server candidate available for user: " + intToString(fd));
-        closeClient(fd, map);
-        return;
-    }
     client.req.setServerConfig(client.selected);
 
     std::string seassionID = g_sessionManager.startSession(client.req);
@@ -65,7 +54,7 @@ void setMapResponse(std::map<int, ClientInfo>& map, int fd, int fdepoll)
     client.headers = response.buildResponse();
     client.body_path = response.getResponseFilePath();
     client.resp_read = 0;
-    client.reqfile.close(); 
+    client.reqfile.close(); //if (client.reqfile.is_open()) 
 
     struct epoll_event ch_ev;
     ch_ev.data.fd = fd;
@@ -78,12 +67,11 @@ void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd)
     char buffer[131072] = {0};
     ssize_t bytes_read = recv(fd, buffer, sizeof(buffer) - 1, 0);
     map[fd].cltime = time(0);
-
     if (bytes_read > 0)
     {
-        if(!(map[fd].reqfile).is_open())
+        if(!map[fd].reqfile.is_open())
         {
-            (map[fd].reqfile).open((map[fd].path).c_str(), std::ios::app);
+            map[fd].reqfile.open((map[fd].path).c_str(), std::ios::app);
             if(!(map[fd].reqfile).is_open())
             {
                 logError("Failed to save incoming info for user: " + intToString(fd));
@@ -91,12 +79,9 @@ void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd)
                 return;
             }
         }
-        
-        (map[fd].reqfile).write(buffer, bytes_read);
-
+        map[fd].reqfile.write(buffer, bytes_read);
         std::string chunk(buffer, bytes_read);
         map[fd].req.feed(chunk);
-
         if (map[fd].req.isFinished())
         {
             logSuccess("Finished reading incoming info for user: " + intToString(fd));
@@ -109,9 +94,5 @@ void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd)
         }
     }
     else if(bytes_read == 0 || bytes_read == -1)
-    {
-        // logClose("User left quietly, ID: " + intToString(fd));
         closeClient(fd, map);
-    }
-    
 }

@@ -35,19 +35,8 @@ void handleNewConnection(std::map<int, ClientInfo>& map, int fdepoll, int fd, co
         socklen_t client_len = sizeof(client_addr);
         int client_fd = accept(fd, (struct sockaddr *)&client_addr, &client_len);
         if (client_fd < 0)
-        {
-            if (errno == EAGAIN || errno == EWOULDBLOCK)
-                break;
-            else
-            {
-                logError("Accept issue: " + intToString(errno));
-                break;
-            }
-        }
-        char client_ip[16];
-        inet_ntop(AF_INET, &(client_addr.sin_addr), client_ip, 16);
-        log("New user arrived: " + std::string(client_ip) + ":" + intToString(ntohs(client_addr.sin_port)) + " (ID: " + intToString(client_fd) + ")");
-
+            break;
+        log("New user arrived:  (ID: " + intToString(client_fd) + ")");
         nonblocking(client_fd);
         struct epoll_event newcl;
         newcl.data.fd = client_fd;
@@ -61,7 +50,7 @@ void handleNewConnection(std::map<int, ClientInfo>& map, int fdepoll, int fd, co
         client.candidates = candidates;
         client.selected = NULL;
         client.cltime = time(0);
-        if (!candidates.empty())
+        if (!candidates.empty())// this should change 
             client.req.setServerConfig(candidates[0]);
         map[client_fd] = client;
     }
@@ -77,7 +66,6 @@ void startConnection(ListenFdMap &listenFdToServers, int fdepoll)
         waitepoll = epoll_wait(fdepoll, events, 12, 5000);
         if (waitepoll == -1)
         {
-            if (errno == EINTR) continue;
             logError("Main waiting loop failed");
             break;
         }
@@ -99,59 +87,56 @@ void startConnection(ListenFdMap &listenFdToServers, int fdepoll)
     cleanupAndExit(map, fdepoll, listenFdToServers);
 }
 
+void closeListenSockets(ListenFdMap &listenFdToServers, std::string message)
+{
+    for (ListenFdMap::iterator it = listenFdToServers.begin(); it != listenFdToServers.end(); ++it)
+    {
+        close(it->first);
+    }
+    throw std::runtime_error(message);
+}
 
 void startListenSocket(std::vector<Server> &servers, ListenFdMap &listenFdToServers)
 {
     int fdepoll, fd, opt;
-    std::map<std::string, int> endpointToFd;
+    std::map<std::string, int> UrlToFd;
 
     fdepoll = epoll_create(1);
     if(fdepoll == -1)
         throw std::runtime_error("Failed to build main organizer");
     for (size_t i = 0; i < servers.size(); i++)
     {
-        std::string endpoint = servers[i].gethost() + ":" + intToString(servers[i].getport());
-        std::map<std::string, int>::iterator found = endpointToFd.find(endpoint);
-
-        if (found != endpointToFd.end())
+        std::string Url = servers[i].gethost() + ":" + intToString(servers[i].getport());
+        std::map<std::string, int>::iterator found = UrlToFd.find(Url);
+        if (found != UrlToFd.end())
         {
             listenFdToServers[found->second].push_back(&servers[i]);
-            log("Additional virtual host ready on " + endpoint);
+            log("Additional virtual host ready on " + Url);
             continue;
         }
         fd = socket(AF_INET, SOCK_STREAM, 0);
-        opt = 1;
         if (fd == -1)
-            throw std::runtime_error("Failed to build entrance");
-        if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) < 0)
-        {
-            close(fd);
-            throw std::runtime_error("Failed to configure entrance rules");
-        }
+            closeListenSockets(listenFdToServers, "Failed to build entrance socket");
         nonblocking(fd);
-
+        opt = 1;
+        if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) < 0)
+            closeListenSockets(listenFdToServers, "Failed to configure option socket");
         struct sockaddr_in address;
         address.sin_family = AF_INET;
         address.sin_addr.s_addr = inet_addr((servers[i].gethost()).c_str());
         address.sin_port = htons(servers[i].getport());
         if (bind(fd, (struct sockaddr *)&address, sizeof(address)) < 0)
-        {
-            close(fd);
-            throw std::runtime_error("Failed to attach entrance to " + endpoint);
-        }
+            closeListenSockets(listenFdToServers, "Failed to bind entrance to " + Url);
         if (listen(fd, 10) < 0)
-        {
-            close(fd);
-            throw std::runtime_error("Failed to listen at entrance");
-        }
+            closeListenSockets(listenFdToServers, "Failed to listen at entrance ");
         struct epoll_event ev;
         ev.events = EPOLLIN;
         ev.data.fd = fd;
-        epoll_ctl(fdepoll, EPOLL_CTL_ADD, fd, &ev);
-
-        endpointToFd[endpoint] = fd;
+        if(epoll_ctl(fdepoll, EPOLL_CTL_ADD, fd, &ev) < 0)
+            closeListenSockets(listenFdToServers, "Failed added fd to epoll" + Url);
+        UrlToFd[Url] = fd;
         listenFdToServers[fd].push_back(&servers[i]);
-        log("Ready for users on " + endpoint);
+        log("Ready for users on " + Url);
     }
     startConnection(listenFdToServers, fdepoll);
 }
