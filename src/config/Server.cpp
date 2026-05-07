@@ -142,7 +142,6 @@ void Server::parsMaxBody(std::vector<std::string> &token, size_t &i)
     i++;
     if (i >= token.size() || token[i] != ";")
         throw std::runtime_error("Expected ';' after client_max_body_size");
-    std::cout << max_body << "\n\n\n\n\n";
     i++;
 }
 

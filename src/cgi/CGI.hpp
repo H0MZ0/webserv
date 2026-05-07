@@ -17,7 +17,8 @@ private:
     std::map<std::string, std::string> _envVars;   
     std::string _scriptPath;                       
     std::string _interpreterPath;                  
-    std::string _body;                             
+    std::string _body;                             // legacy: inline body string
+    std::string _bodyFilePath;                     // path to on-disk body temp file
     int _inputPipe[2];                             
     int _outputPipe[2];                            
     pid_t _pid;                                    
@@ -38,7 +39,7 @@ public:
     // Configuration
     void setScriptPath(const std::string& path);
     void setInterpreter(const std::string& interpreter);
-    void setRequestBody(const std::string& body);
+    void setRequestBody(const std::string& bodyOrPath); // pass file path for disk bodies
     void setTimeout(int seconds);
     
     // Environment

@@ -233,93 +233,67 @@ void HttpResponse::handleGet()
 
 void HttpResponse::handlePost()
 {
-    // 1 - Check body size FIRST, before CGI or anything else!
-    if (_request.getBody().length() > _server.getmaxBody()) 
+    // The body size is guaranteed by HttpRequest (413 is set there before DONE).
+    if (_request.getContentLength() > _server.getmaxBody())
     {
-        _statusCode = 413; 
+        _statusCode = 413;
         return;
     }
 
-    //check loging system
-    const std::string path = _request.getPath();
-
-    if (_location != NULL && !_location->getcgipass().empty()) {
+    // ── CGI path ────────────────────────────────────────────────────────────
+    if (_location != NULL && !_location->getcgipass().empty())
+    {
         std::string fullPath = _buildFullPath();
-        if (_isCgiFile(fullPath)) {
+        if (_isCgiFile(fullPath))
+        {
             CGI cgi;
             cgi.setScriptPath(fullPath);
             std::string ext = fullPath.substr(fullPath.find_last_of("."));
             cgi.setInterpreter(_location->getcgipass()[ext]);
             cgi.buildEnvironment(_request, _server, *_location);
-            cgi.setRequestBody(_request.getBody());
+            cgi.setRequestBody(_request.getBodyFilePath());
             cgi.setTimeout(5);
             _runCgi(cgi, true);
             return;
         }
     }
 
+    // ── Determine upload directory ───────────────────────────────────────────
     std::string uploadDir;
-    if (_location != NULL && !_location->getuploadstore().empty()) 
+    if (_location != NULL && !_location->getuploadstore().empty())
         uploadDir = _location->getuploadstore();
-    else 
+    else
         uploadDir = _server.getroot() + "/uploads";
 
-    std::string fileName = _request.getPath().substr(_request.getPath().find_last_of("/") + 1);
-    if (fileName.empty() || fileName == " ") fileName = "uploaded_file.bin";
-    
-    std::string fileData = _request.getBody();
-
-    // Parse multipart/form-data
-    std::map<std::string, std::string> headers = _request.getHeaders();
-    std::map<std::string, std::string>::const_iterator it = headers.find("content-type");
-    if (it != headers.end() && it->second.find("multipart/form-data") != std::string::npos) {
-        size_t bPos = it->second.find("boundary=");
-        if (bPos != std::string::npos) {
-            std::string boundary = "--" + it->second.substr(bPos + 9);
-            size_t startBoundary = fileData.find(boundary);
-            if (startBoundary != std::string::npos) {
-                size_t headerEnd = fileData.find("\r\n\r\n", startBoundary);
-                if (headerEnd != std::string::npos) {
-                    std::string partHeaders = fileData.substr(startBoundary, headerEnd - startBoundary);
-                    
-                    // Extract real filename from part headers
-                    size_t fnPos = partHeaders.find("filename=\"");
-                    if (fnPos != std::string::npos) {
-                        size_t fnEnd = partHeaders.find("\"", fnPos + 10);
-                        if (fnEnd != std::string::npos) {
-                            std::string extractedName = partHeaders.substr(fnPos + 10, fnEnd - fnPos - 10);
-                            if (!extractedName.empty()) {
-                                fileName = extractedName;
-                            }
-                        }
-                    }
-
-                    // Extract the pure binary data chunk
-                    size_t dataStart = headerEnd + 4;
-                    // Find the end boundary to trim trailing data
-                    size_t dataEnd = fileData.find("\r\n" + boundary, dataStart);
-                    if (dataEnd != std::string::npos) {
-                        fileData = fileData.substr(dataStart, dataEnd - dataStart);
-                    }
-                }
-            }
-        }
+    // ── Determine filename ──────────────────────────────────────────────────
+    // HttpRequest already extracted the multipart filename during streaming.
+    std::string fileName = _request.getUploadFilename();
+    if (fileName.empty())
+    {
+        // Fallback: derive from URI
+        fileName = _request.getPath().substr(_request.getPath().find_last_of("/") + 1);
+        if (fileName.empty() || fileName == " ")
+            fileName = "uploaded_file.bin";
     }
 
-    std::string fullPath = uploadDir + "/" + fileName;
 
-    std::ofstream file(fullPath.c_str(), std::ios::out | std::ios::binary);
-    if (!file.is_open()) 
-    { 
-        _statusCode = 500; 
-        return; 
+    const std::string& tempPath = _request.getBodyFilePath();
+    std::string destPath = uploadDir + "/" + fileName;
+
+    if (tempPath.empty())
+    {
+        _statusCode = 500;
+        return;
     }
 
-    file.write(fileData.c_str(), fileData.length());
-    file.close();
-    
-    _statusCode = 201; 
-    _body = "<html><body><h1>File Created Successfully!</h1></body></html>";
+    if (std::rename(tempPath.c_str(), destPath.c_str()) != 0)
+    {
+        _statusCode = 500;
+        return;
+    }
+
+    _statusCode  = 201;
+    _body        = "<html><body><h1>File Created Successfully!</h1></body></html>";
     _contentType = "text/html";
     setContentLength(_body.length());
 }

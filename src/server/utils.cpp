@@ -21,6 +21,11 @@ void closeClient(int fd, std::map<int, ClientInfo>& map)
     {
         map[fd].file.close();
         std::remove(map[fd].path.c_str());
+        // Also remove any body temp file that may still be on disk
+        // (e.g. client disconnected before HttpResponse consumed it)
+        const std::string& bodyPath = map[fd].req.getBodyFilePath();
+        if (!bodyPath.empty())
+            std::remove(bodyPath.c_str());
         map.erase(fd);
     }
 }

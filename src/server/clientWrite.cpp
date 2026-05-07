@@ -68,7 +68,7 @@ void handleClientWrite(std::map<int, ClientInfo>& map, int fd)
         sendBodyChunk(map, fd, client);
     else
     {
-        logClose("Task finished (no body). Closing line for user " + intToString(fd));
+        logClose("Task finished (no body). Closing line for user " + intToString(fd)); //no body to send, just close the line
         closeClient(fd, map); 
     }
 }

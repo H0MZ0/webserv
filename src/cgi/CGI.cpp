@@ -6,6 +6,7 @@
 #include <iostream>
 #include <cerrno>
 #include <ctime>
+#include <fstream>
 #include <sys/wait.h>
 #include <stdexcept>
 #include "Server.hpp"
@@ -46,7 +47,25 @@ CGI::~CGI() {
 
 void CGI::setScriptPath(const std::string& path) { _scriptPath = path; }
 void CGI::setInterpreter(const std::string& interpreter) { _interpreterPath = interpreter; }
-void CGI::setRequestBody(const std::string& body) { _body = body; }
+
+void CGI::setRequestBody(const std::string& bodyOrPath)
+{
+    // Heuristic: starts with '/' and the file actually exists → disk path
+    if (!bodyOrPath.empty() && bodyOrPath[0] == '/')
+    {
+        std::ifstream test(bodyOrPath.c_str(), std::ios::binary);
+        if (test.is_open())
+        {
+            test.close();
+            _bodyFilePath = bodyOrPath;
+            _body.clear();
+            return;
+        }
+    }
+    // Fallback: treat as raw body string
+    _body         = bodyOrPath;
+    _bodyFilePath.clear();
+}
 void CGI::setTimeout(int seconds) { _timeout = seconds; }
 
 void CGI::buildEnvironment(const HttpRequest& req, Server& srv, Location& loc) {
@@ -180,6 +199,45 @@ pid_t CGI::getPid() const { return _pid; }
 ssize_t CGI::writeBodyChunk() {
     if (_inputPipe[1] == -1)
         return 0;
+
+    // ── Disk-based body (large uploads) ─────────────────────────────────────
+    if (!_bodyFilePath.empty())
+    {
+        std::ifstream bodyFile(_bodyFilePath.c_str(),
+                               std::ios::in | std::ios::binary);
+        if (!bodyFile.is_open())
+        {
+            close(_inputPipe[1]);
+            _inputPipe[1] = -1;
+            _bodyFilePath.clear();
+            return -1;
+        }
+        char buf[65536];
+        ssize_t totalWritten = 0;
+        while (bodyFile.read(buf, sizeof(buf)) || bodyFile.gcount() > 0)
+        {
+            std::streamsize toSend = bodyFile.gcount();
+            ssize_t written = write(_inputPipe[1], buf,
+                                    static_cast<size_t>(toSend));
+            if (written < 0)
+            {
+                if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
+                    break;
+                close(_inputPipe[1]);
+                _inputPipe[1] = -1;
+                return -1;
+            }
+            totalWritten += written;
+        }
+        bodyFile.close();
+        // Done streaming – signal EOF to the CGI process
+        close(_inputPipe[1]);
+        _inputPipe[1] = -1;
+        _bodyFilePath.clear();
+        return totalWritten;
+    }
+
+    // ── In-memory body (small bodies / GET) ─────────────────────────────────
     if (_body.empty()) {
         close(_inputPipe[1]);
         _inputPipe[1] = -1;
