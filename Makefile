@@ -1,7 +1,7 @@
 NAME        := webserv
 
 CXX         := c++
-CXXFLAGS    := -Wall -Wextra -Werror -std=c++98 -fsanitize=address 
+CXXFLAGS    := -Wall -Wextra -Werror -std=c++98 -fsanitize=address -MMD -MP # -MMD -MP for dependency tracking (for hpp files included in cpp files)
 INCLUDES    := -I./src -I./src/cgi -I./src/http -I./src/server -I./src/config
 RM          := rm -rf
 
@@ -28,8 +28,9 @@ SRCS        := \
     $(SRC_DIR)/cgi/CGI.cpp \
     $(SRC_DIR)/cgi/Session.cpp
 
-# --- Object Files ---
+# --- Object and Dependency Files ---
 OBJS        := $(SRCS:$(SRC_DIR)/%.cpp=$(OBJ_DIR)/%.o)
+DEPS        := $(OBJS:.o=.d)
 
 # --- Rules ---
 all: $(NAME)
@@ -51,5 +52,7 @@ fclean: clean
 	@echo "🧹 $(NAME) binary cleaned!"
 
 re: fclean all
+-include $(DEPS)
+
 
 .PHONY: all clean fclean re

@@ -54,13 +54,13 @@ void setMapResponse(std::map<int, ClientInfo>& map, int fd, int fdepoll)
     client.headers = response.buildResponse();
     client.body_path = response.getResponseFilePath();
     client.resp_read = 0;
-    client.reqfile.close(); //if (client.reqfile.is_open()) 
 
     struct epoll_event ch_ev;
     ch_ev.data.fd = fd;
     ch_ev.events = EPOLLOUT;
     epoll_ctl(fdepoll, EPOLL_CTL_MOD, fd, &ch_ev);
 }
+
 
 void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd)
 {
@@ -69,17 +69,6 @@ void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd)
     map[fd].cltime = time(0);
     if (bytes_read > 0)
     {
-        if(!map[fd].reqfile.is_open())
-        {
-            map[fd].reqfile.open((map[fd].path).c_str(), std::ios::app);
-            if(!(map[fd].reqfile).is_open())
-            {
-                logError("Failed to save incoming info for user: " + intToString(fd));
-                closeClient(fd, map);
-                return;
-            }
-        }
-        map[fd].reqfile.write(buffer, bytes_read);
         std::string chunk(buffer, bytes_read);
         map[fd].req.feed(chunk);
         if (map[fd].req.isFinished())
