@@ -18,8 +18,9 @@ bool parseStatusHeader(const std::string& statusLine, int& code)
     return true;
 }
 
-HttpResponse::HttpResponse(HttpRequest req, Server& srv) 
-    : _request(req), _server(srv), _location(NULL), _statusCode(200)
+HttpResponse::HttpResponse(HttpRequest req, Server& srv, int client_fd, int fdepoll, std::map<int, int>& cgiToClient, std::map<int, ClientInfo>& map) 
+    : _request(req), _server(srv), _location(NULL), _statusCode(200),
+      _client_fd(client_fd), _fdepoll(fdepoll), _cgiToClient(cgiToClient), _map(map)
 {
     fill_statusmap();
     _matchLocation(); 
@@ -84,74 +85,8 @@ void HttpResponse::_applyCgiHeaders(const std::map<std::string, std::string>& cg
     setContentLength(_body.size());
 }
 
-bool HttpResponse::_runCgi(CGI& cgi, bool writeBody)
-{
-    if (!cgi.startCGI())
-    {
-        _statusCode = 500;
-        return false;
-    }
-
-    while (true)
-    {
-        if (cgi.checkTimeout())
-        {
-            _statusCode = 504;
-            return false;
-        }
-
-        if (writeBody && cgi.writeBodyChunk() == -1)
-        {
-            _statusCode = 500;
-            return false;
-        }
-
-        ssize_t readBytes = cgi.readOutputChunk();
-        if (readBytes < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
-        {
-            _statusCode = 500;
-            return false;
-        }
-
-        if (cgi.isDone())
-            break;
-    }
-
-    while (true)
-    {
-        ssize_t bytes = cgi.readOutputChunk();
-        if (bytes > 0)
-            continue;
-        if (bytes == 0)
-            break;
-        if (errno == EINTR)
-            continue;
-        if (errno == EAGAIN || errno == EWOULDBLOCK)
-            break;
-        if (bytes < 0)
-        {
-            _statusCode = 500;
-            return false;
-        }
-    }
-
-    if (cgi.getExitStatus() != 0)
-    {
-        _statusCode = 500;
-        return false;
-    }
-
-    cgi.parseOutput();
-    _body = cgi.getOutput();
-    _statusCode = 200;
-    _applyCgiHeaders(cgi.getHeaders());
-    return (_statusCode < 500);
-}
-
 void HttpResponse::handleGet() 
 {
-    const std::string path = _request.getPath();
-
     std::string fullPath = _buildFullPath();
     struct stat fileInfo;
 
@@ -162,27 +97,39 @@ void HttpResponse::handleGet()
 
     if (_location != NULL && !_location->getcgipass().empty()) 
     {
-        if (_isCgiFile(fullPath)) 
-        {
-            CGI cgi;
+            CGI& cgi = _map[_client_fd].cgi;
             cgi.setScriptPath(fullPath);
             std::string ext = fullPath.substr(fullPath.find_last_of("."));
             cgi.setInterpreter(_location->getcgipass()[ext]);
             cgi.buildEnvironment(_request, _server, *_location);
             cgi.setTimeout(5);
-            _runCgi(cgi, false);
+            
+            if (cgi.startCGI()) {
+                _map[_client_fd].is_cgi_running = true;
+
+                int readFd = cgi.getReadFd();
+                _cgiToClient[readFd] = _client_fd;
+                
+                struct epoll_event ev_in;
+                ev_in.events = EPOLLIN;
+                ev_in.data.fd = readFd;
+                epoll_ctl(_fdepoll, EPOLL_CTL_ADD, readFd, &ev_in);
+                
+                // CRITICAL FIX: Close the write pipe instantly so the CGI script starts!
+                cgi.writeBodyChunk(); 
+            } else {
+                _statusCode = 500;
+            }
             return;
         }
-    }
-    
+
+    // ... [Your existing autoindex and readfile logic remains exactly the same below this] ...    
     if (S_ISDIR(fileInfo.st_mode)) 
     {
         std::vector<std::string> indices;
         
-        if (_location != NULL) 
-            indices = _location->getindex();
-        else 
-            indices = _server.getindex();
+        if (_location != NULL) indices = _location->getindex();
+        else indices = _server.getindex();
 
         bool indexFound = false;
 
@@ -207,10 +154,7 @@ void HttpResponse::handleGet()
             if (_location && _location->getautoindex())
             {
                 _body = _generateAutoindex(fullPath);
-                if (_body.empty()) 
-                {
-                    _statusCode = 403; 
-                }
+                if (_body.empty()) _statusCode = 403; 
                 else 
                 {
                     _statusCode = 200;
@@ -218,10 +162,7 @@ void HttpResponse::handleGet()
                     setContentLength(_body.length());
                 }
             }
-            else 
-            {
-                _statusCode = 403;
-            }
+            else _statusCode = 403;
         }
     } 
     else 
@@ -246,14 +187,37 @@ void HttpResponse::handlePost()
         std::string fullPath = _buildFullPath();
         if (_isCgiFile(fullPath))
         {
-            CGI cgi;
+            CGI& cgi = _map[_client_fd].cgi;
             cgi.setScriptPath(fullPath);
             std::string ext = fullPath.substr(fullPath.find_last_of("."));
             cgi.setInterpreter(_location->getcgipass()[ext]);
             cgi.buildEnvironment(_request, _server, *_location);
             cgi.setRequestBody(_request.getBodyFilePath());
             cgi.setTimeout(5);
-            _runCgi(cgi, true);
+            
+            // --- NEW EPOLL CGI SETUP (WITH WRITE FD) ---
+            if (cgi.startCGI()) {
+                _map[_client_fd].is_cgi_running = true;
+
+                int readFd = cgi.getReadFd();
+                int writeFd = cgi.getWriteFd();
+
+                _cgiToClient[readFd] = _client_fd;
+                struct epoll_event ev_in;
+                ev_in.events = EPOLLIN;
+                ev_in.data.fd = readFd;
+                epoll_ctl(_fdepoll, EPOLL_CTL_ADD, readFd, &ev_in);
+
+                if (writeFd != -1) {
+                    _cgiToClient[writeFd] = _client_fd;
+                    struct epoll_event ev_out;
+                    ev_out.events = EPOLLOUT;
+                    ev_out.data.fd = writeFd;
+                    epoll_ctl(_fdepoll, EPOLL_CTL_ADD, writeFd, &ev_out);
+                }
+            } else {
+                _statusCode = 500;
+            }
             return;
         }
     }
@@ -390,5 +354,11 @@ std::string HttpResponse::buildResponse()
 
     if (_statusCode >= 400 && _body.empty()) 
         _loadErrorPage();
+    return generateFinalResponse();
+}
+
+std::string HttpResponse::generateCgiResponse(CGI& cgi) {
+    _body = cgi.getOutput();
+    _applyCgiHeaders(cgi.getHeaders());
     return generateFinalResponse();
 }

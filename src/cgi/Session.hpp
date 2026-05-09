@@ -2,9 +2,6 @@
 #define SESSION_HPP
 
 #include "HttpRequest.hpp"
-#include <map>
-#include <string>
-#include <ctime>
 
 class Session {
 private:

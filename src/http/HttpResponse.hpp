@@ -20,6 +20,7 @@
 class Server;
 class Location;
 class CGI;
+class ClientInfo;
 
 class HttpResponse 
 {
@@ -39,6 +40,11 @@ class HttpResponse
         // This remembers the path of large files so we can send them piece by piece
         std::string responseFilePath; 
 
+        int         _client_fd;
+        int         _fdepoll;
+        std::map<int, int>& _cgiToClient;
+        std::map<int, ClientInfo>& _map;
+
         bool        _isMethodAllowed(const std::string& method);
         void        _loadErrorPage();                             
         std::string _generateAutoindex(const std::string& path); 
@@ -49,8 +55,7 @@ class HttpResponse
         void        _applyCgiHeaders(const std::map<std::string, std::string>& cgiHeaders);
 
     public:
-        HttpResponse(HttpRequest req, Server& srv);
-        
+        HttpResponse(HttpRequest req, Server& srv, int client_fd, int fdepoll, std::map<int, int>& cgiToClient, std::map<int, ClientInfo>& map);                
         void sethttpversion(std::string httpversion);
         void setreasonPhrase();
         void fill_statusmap();
@@ -58,14 +63,15 @@ class HttpResponse
         void setContentLength(size_t value); // Changed to size_t to match the .cpp file
         
         void readfile(std::string& path);
-        void handleGet();    
-        void handlePost();   
-        void handleDelete(); 
+        void handleGet();
+        void handlePost();
+        void handleDelete();
 
         std::string buildResponse();
         std::string generateFinalResponse();
         std::string getResponseFilePath() const;
         void setHeader(const std::string& key, const std::string& value);
+        std::string generateCgiResponse(CGI& cgi);
 };
 
 #endif

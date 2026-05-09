@@ -28,6 +28,7 @@ class Server;
 #include "../http/HttpRequest.hpp"
 #include "../http/HttpResponse.hpp"
 #include "../cgi/Session.hpp"
+#include "../cgi/CGI.hpp"
 
 
 #define COLOR_RED "\033[1;31m"
@@ -77,6 +78,8 @@ class ClientInfo
         body_path = copy.body_path;
         return (*this);        
     }
+    CGI cgi;  
+    bool is_cgi_running; 
 };
 
 void logClose(const std::string &message);
@@ -89,7 +92,6 @@ std::string intToString(long long num);
 void cleanupAndExit(std::map<int, ClientInfo>& map, int fdepoll, ListenFdMap& listenFdToServers);
 void handleClientWrite(std::map<int, ClientInfo>& map, int fd);
 void closeClient(int fd, std::map<int, ClientInfo>& map);
-void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd);
-
+void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd, std::map<int, int>& cgiToClient);
 
 #endif

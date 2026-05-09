@@ -1,17 +1,5 @@
 #include "CGI.hpp"
-#include <unistd.h>
-#include <cstring>
-#include <sstream>
-#include <csignal>
-#include <iostream>
-#include <cerrno>
-#include <ctime>
-#include <fstream>
-#include <sys/wait.h>
-#include <stdexcept>
 #include "Server.hpp"
-#include "Location.hpp"
-#include "HttpRequest.hpp"
 
 static std::string _getHeaderValue(const HttpRequest& req, const std::string& key) {
     const std::map<std::string, std::string>& headers = req.getHeaders();
@@ -47,25 +35,7 @@ CGI::~CGI() {
 
 void CGI::setScriptPath(const std::string& path) { _scriptPath = path; }
 void CGI::setInterpreter(const std::string& interpreter) { _interpreterPath = interpreter; }
-
-void CGI::setRequestBody(const std::string& bodyOrPath)
-{
-    // Heuristic: starts with '/' and the file actually exists → disk path
-    if (!bodyOrPath.empty() && bodyOrPath[0] == '/')
-    {
-        std::ifstream test(bodyOrPath.c_str(), std::ios::binary);
-        if (test.is_open())
-        {
-            test.close();
-            _bodyFilePath = bodyOrPath;
-            _body.clear();
-            return;
-        }
-    }
-    // Fallback: treat as raw body string
-    _body         = bodyOrPath;
-    _bodyFilePath.clear();
-}
+void CGI::setRequestBody(const std::string& body) { _body = body; }
 void CGI::setTimeout(int seconds) { _timeout = seconds; }
 
 void CGI::buildEnvironment(const HttpRequest& req, Server& srv, Location& loc) {
@@ -197,76 +167,45 @@ int CGI::getWriteFd() const { return _inputPipe[1]; }
 pid_t CGI::getPid() const { return _pid; }
 
 ssize_t CGI::writeBodyChunk() {
-    if (_inputPipe[1] == -1)
-        return 0;
-
-    // ── Disk-based body (large uploads) ─────────────────────────────────────
-    if (!_bodyFilePath.empty())
-    {
-        std::ifstream bodyFile(_bodyFilePath.c_str(),
-                               std::ios::in | std::ios::binary);
-        if (!bodyFile.is_open())
-        {
-            close(_inputPipe[1]);
-            _inputPipe[1] = -1;
-            _bodyFilePath.clear();
-            return -1;
-        }
-        char buf[65536];
-        ssize_t totalWritten = 0;
-        while (bodyFile.read(buf, sizeof(buf)) || bodyFile.gcount() > 0)
-        {
-            std::streamsize toSend = bodyFile.gcount();
-            ssize_t written = write(_inputPipe[1], buf,
-                                    static_cast<size_t>(toSend));
-            if (written < 0)
-            {
-                if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
-                    break;
-                close(_inputPipe[1]);
-                _inputPipe[1] = -1;
-                return -1;
-            }
-            totalWritten += written;
-        }
-        bodyFile.close();
-        // Done streaming – signal EOF to the CGI process
-        close(_inputPipe[1]);
-        _inputPipe[1] = -1;
-        _bodyFilePath.clear();
-        return totalWritten;
-    }
-
-    // ── In-memory body (small bodies / GET) ─────────────────────────────────
+    if (_inputPipe[1] == -1) return 0;
+    
+    // If there is no body, close the pipe immediately to signal EOF
     if (_body.empty()) {
-        close(_inputPipe[1]);
-        _inputPipe[1] = -1;
-        return 0;
-    }
-    ssize_t bytes = write(_inputPipe[1], _body.c_str(), _body.size());
-    if (bytes > 0)
-        _body.erase(0, bytes);
-    else if (bytes == -1 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
-        return 0;
-    else if (bytes == -1) {
-        // Fatal error (e.g., EPIPE)
         close(_inputPipe[1]);
         _inputPipe[1] = -1;
         return -1;
     }
-    if (_body.empty()) {
+
+    ssize_t bytes = write(_inputPipe[1], _body.c_str(), _body.size());
+    if (bytes > 0) {
+        _body.erase(0, bytes);
+    } else if (bytes < 0) {
+        return 0; // Don't close! Just wait for the next epoll cycle.
+    }
+    
+    // Close only if body is empty or a fatal error occurred
+    if (_body.empty() || (bytes < 0)) {
         close(_inputPipe[1]);
         _inputPipe[1] = -1;
+        return -1;
     }
     return bytes;
 }
 
 ssize_t CGI::readOutputChunk() {
     if (_outputPipe[0] == -1) return 0;
+    
     char buffer[4096];
     ssize_t bytes = read(_outputPipe[0], buffer, sizeof(buffer));
-    if (bytes > 0) _rawOutput.append(buffer, bytes);
-    else if (bytes == 0) {
+
+    if (bytes > 0) {
+        _rawOutput.append(buffer, bytes);
+    } else if (bytes == 0) { 
+        // EOF received, CGI is done
+        close(_outputPipe[0]);
+        _outputPipe[0] = -1;
+    } else if (bytes < 0) { 
+        // Fatal Error
         close(_outputPipe[0]);
         _outputPipe[0] = -1;
     }

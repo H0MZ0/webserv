@@ -40,7 +40,7 @@ Server* pickServerByHost(const std::vector<Server*>& candidates, const HttpReque
     return candidates[0];
 }
 
-void setMapResponse(std::map<int, ClientInfo>& map, int fd, int fdepoll)
+void setMapResponse(std::map<int, ClientInfo>& map, int fd, int fdepoll, std::map<int, int>& cgiToClient)
 {
     ClientInfo& client = map[fd];
 
@@ -49,20 +49,25 @@ void setMapResponse(std::map<int, ClientInfo>& map, int fd, int fdepoll)
 
     std::string seassionID = g_sessionManager.startSession(client.req);
     std::string cookieStr = g_sessionManager.buildSetCookieHeader(seassionID);
-    HttpResponse response(client.req, *client.selected);
+    // 2. Pass all 6 arguments to HttpResponse
+    HttpResponse response(client.req, *client.selected, fd, fdepoll, cgiToClient, map);
     response.setHeader("Set-Cookie", cookieStr);
+
     client.headers = response.buildResponse();
     client.body_path = response.getResponseFilePath();
     client.resp_read = 0;
 
-    struct epoll_event ch_ev;
-    ch_ev.data.fd = fd;
-    ch_ev.events = EPOLLOUT;
-    epoll_ctl(fdepoll, EPOLL_CTL_MOD, fd, &ch_ev);
+    // 3. Only set EPOLLOUT if CGI is NOT running (epoll handles CGI completion)
+    if (!client.is_cgi_running) {
+        struct epoll_event ch_ev;
+        ch_ev.data.fd = fd;
+        ch_ev.events = EPOLLOUT;
+        epoll_ctl(fdepoll, EPOLL_CTL_MOD, fd, &ch_ev);
+    }
 }
 
 
-void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd)
+void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd, std::map<int, int>& cgiToClient)
 {
     char buffer[131072] = {0};
     ssize_t bytes_read = recv(fd, buffer, sizeof(buffer) - 1, 0);
@@ -74,12 +79,12 @@ void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd)
         if (map[fd].req.isFinished())
         {
             logSuccess("Finished reading incoming info for user: " + intToString(fd));
-            setMapResponse(map, fd, fdepoll);
+            setMapResponse(map, fd, fdepoll, cgiToClient);
         }
         else if (map[fd].req.hasError())
         {
             logError("Issue understanding incoming info for user: " + intToString(fd));
-            setMapResponse(map, fd, fdepoll);
+            setMapResponse(map, fd, fdepoll, cgiToClient);
         }
     }
     else if(bytes_read == 0 || bytes_read == -1)
