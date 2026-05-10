@@ -483,7 +483,6 @@ void HttpRequest::_parseChunkedBody()
             if (_internalbuffer.size() < pos + 4)
                 return; // need more data for trailing CRLF
             _internalbuffer.erase(0, pos + 4);
-            _internalbuffer.clear();
             _contentLength = _bodyBytesWritten;
             _bodyFile.flush();
             _bodyFile.close();
@@ -508,9 +507,8 @@ void HttpRequest::_parseChunkedBody()
         _bodyFile.write(_internalbuffer.c_str() + pos + 2, static_cast<std::streamsize>(chunkSize));
         _bodyBytesWritten += chunkSize;
 
-        // Erase this chunk from the RAM buffer
+        // Erase this chunk from the RAM buffer (do NOT clear entire buffer, as there may be more chunks)
         _internalbuffer.erase(0, pos + 2 + chunkSize + 2);
-        _internalbuffer.clear();   // keep RAM near zero
     }
 }
 
