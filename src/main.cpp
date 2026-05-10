@@ -14,13 +14,16 @@ int main(int ac, char **av)
     signal(SIGINT, signalHandler);
     signal(SIGQUIT, signalHandler);
     
-    if (ac == 2)
+    if (ac == 1 || ac == 2)
     {
         std::vector<Server> servers;
         ListenFdMap listenFdToServers;
         try
         {
-            parsingConfigFile(av[1], servers);
+            if(ac == 1)
+                parsingConfigFile("config_files/default.conf", servers);
+            else
+                parsingConfigFile(av[1], servers);
             log("Settings loaded completely");
             startListenSocket(servers, listenFdToServers);
         }
