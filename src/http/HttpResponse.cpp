@@ -175,7 +175,7 @@ void HttpResponse::handleGet()
 void HttpResponse::handlePost()
 {
     // The body size is guaranteed by HttpRequest (413 is set there before DONE).
-    if (_request.getContentLength() > _server.getmaxBody())
+    if (_server.getmaxBody() > 0 && _request.getContentLength() > _server.getmaxBody())
     {
         _statusCode = 413;
         return;
@@ -278,6 +278,12 @@ void HttpResponse::handleDelete()
         _statusCode = 403; 
         return; 
     } 
+
+    if (access(fullPath.c_str(), W_OK) != 0)
+    {
+        _statusCode = 403;
+        return;
+    }
 
     if (std::remove(fullPath.c_str()) == 0) 
     {

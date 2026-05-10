@@ -273,7 +273,7 @@ void HttpRequest::_parse()
                     else if (_headers.count("content-length")) 
                     {
                         _contentLength = std::strtoul(_headers["content-length"].c_str(), NULL, 10);
-                        if (_contentLength > _getMaxBodySize())
+                        if (_getMaxBodySize() > 0 && _contentLength > _getMaxBodySize())
                         {
                             _statusCode = 413;
                             _state      = ERROR;
@@ -418,7 +418,7 @@ void HttpRequest::_parseMultipartHeader()
     _bodyDataLength = _contentLength - preambleLen - _epilogueLength;
 
     // Check size limit against the actual payload
-    if (_bodyDataLength > _getMaxBodySize())
+    if (_getMaxBodySize() > 0 && _bodyDataLength > _getMaxBodySize())
     {
         _statusCode = 413;
         _state      = ERROR;
@@ -496,7 +496,7 @@ void HttpRequest::_parseChunkedBody()
             return; // need more data
 
         // check limit before writing
-        if (_bodyBytesWritten + chunkSize > _getMaxBodySize())
+        if (_getMaxBodySize() > 0 && _bodyBytesWritten + chunkSize > _getMaxBodySize())
         {
             _statusCode = 413;
             _state      = ERROR;
