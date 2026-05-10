@@ -1,0 +1,71 @@
+# COMPREHENSIVE WEBSERV TEST PLAN
+
+This document outlines a massive suite of tests to validate the custom C++ webserv project. It covers configuration parsing, HTTP methods, error handling, CGI, routing, and concurrency.
+
+## 1. Configuration Parsing Tests
+- [X] No config file provided (should use default).
+- [X] Config file does not exist (should exit gracefully).
+- [X] Config file with syntax errors (missing brackets, semicolons).
+- [O] Duplicate ports in the same server block.
+- [X] Multiple servers listening on the same port but different server_names.
+- [ ] Client max body size set to a very small value.
+- [X] Invalid error pages specified (file doesn't exist).
+- [X] Unknown directives in the config file.
+- [O] Empty config file.
+
+## 2. Server Setup & Connections
+- [X] Start the server with a valid config.
+- [X] Connect multiple clients simultaneously (e.g., using a web browser and multiple terminals).
+- [X] Send a partial request and wait (test timeout / chunked handling).
+- [X] Send a request without carriage return `\r\n` and verify it doesn't crash.
+
+## 3. GET Requests
+- [X] **Basic File:** `curl -i http://localhost:8080/` (should return default index).
+- [X] **Specific File:** `curl -i http://localhost:8080/test.txt`.
+- [X] **Directory (No Autoindex):** `curl -i http://localhost:8080/test_off/` (should return 403 Forbidden or 404 if no index).
+- [X] **Directory (Autoindex):** `curl -i http://localhost:8080/test_on/` (should return HTML directory listing).
+- [X] **Missing File:** `curl -i http://localhost:8080/does_not_exist.html` (should return 404).
+- [X] **Wrong Protocol:** Send HTTP/1.0 request (check if handled or 505 HTTP Version Not Supported).
+- [X] **Index override:** Request a directory that has a specific index defined in the config.
+
+## 4. POST Requests & Uploads
+- [X] **Basic POST:** `curl -X POST -d "param1=value1" http://localhost:8080/`
+- [X] **Upload File (Small):** Use POST to upload a small text file. Verify it's created on the server.
+- [X] **Upload File (Large):** Upload a file larger than `client_max_body_size` (should return 413 Payload Too Large).
+- [O] **Upload File (Chunked):** Send a chunked POST request (`Transfer-Encoding: chunked`).
+- [X] **Upload to non-allowed location:** POST to a location where POST is disabled (should return 405 Method Not Allowed).
+
+## 5. DELETE Requests
+- [X] **Delete existing file:** `curl -X DELETE http://localhost:8080/file_to_delete.txt` (should succeed, usually 200 or 204).
+- [X] **Delete non-existent file:** `curl -X DELETE http://localhost:8080/not_there.txt` (should return 404).
+- [ ] **Delete without permissions:** Try to delete a file that is read-only or in a root directory without proper permissions (should return 403).
+- [X] **Delete on non-allowed location:** DELETE on a location where block DELETE is not allowed (should return 405).
+
+## 6. CGI Tests (PHP/Python)
+- [X] **Simple GET to CGI:** `curl -i http://localhost:8080/cgi-bin/test.php` (Should execute and return output).
+- [X] **Simple GET to CGI (Python):** `curl -i http://localhost:8080/cgi-bin/test.py`.
+- [X] **POST to CGI:** `curl -X POST -d "name=Test" http://localhost:8080/cgi-bin/test.php`.
+- [ ] **Query Strings:** `curl -i "http://localhost:8080/cgi-bin/test.php?user=meryem&age=42"` (Verify `QUERY_STRING` env variable).
+- [X] **Infinite Loop CGI:** Script that loops forever (Should timeout and return 504 Gateway Timeout or similar).
+- [ ] **Invalid CGI Script:** CGI script with syntax error (Should return 502 Bad Gateway).
+- [X] **CGI non-existent:** Request a `.php` file that doesn't exist (Should return 404).
+
+## 7. HTTP Headers & Error Pages
+- [X] **Host Header:** Send request with empty Host header (HTTP/1.1 requires Host, should return 400 Bad Request).
+- [X] **Custom 404 Page:** Trigger a 404 and verify `my_404.html` is served as configured in `config_files`.
+- [X] **Multiple Headers:** Send perfectly valid headers but multiple times or with strange casing (e.g., `hOsT: localhost`).
+- [X] **Unsupported Method:** `curl -X OPTIONS http://localhost:8080/` (If unsupported, should return 501 Not Implemented or 405 Method Not Allowed).
+
+## 8. Security & Edge Cases
+- [X] **Directory Traversal:** `curl -i http://localhost:8080/../../../../etc/passwd` (Should be blocked, return 400, 403 or 404).
+- [X] **Empty Request:** `nc localhost 8080 < empty_file` (Should not crash).
+- [O] **Massive Header:** Send a request with a header that is megabytes long (Should return 431 Request Header Fields Too Large or 400).
+- [O] **Massive URI:** Send a request with an abnormally long URL (Should return 414 URI Too Long).
+
+## 9. Stress Testing (Concurrency)
+- [X] **Siege Test:** `siege -b -c 100 -t 1M http://localhost:8080/` (100 concurrent users for 1 minute).
+- [X] **Apache Benchmark (ab):** `ab -n 1000 -c 50 http://localhost:8080/Hello.html` (1000 requests, 50 at a time).
+- [X] **CGI Stress Test:** Run siege against a CGI script to ensure the server doesn't hit a file descriptor limit or fork bomb itself.
+
+## 10. Sessions (If implemented)
+- [X] Send request, receive Set-Cookie, and send subsequent request with that Cookie to test session persistence.
