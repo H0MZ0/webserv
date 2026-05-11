@@ -14,8 +14,8 @@
 #include <time.h>
 
 #include "HttpRequest.hpp"
-#include "../config/Server.hpp"   // Make sure this path matches your folders
-#include "../config/Location.hpp" // Make sure this path matches your folders
+#include "../config/Server.hpp"   
+#include "../config/Location.hpp" 
 
 class Server;
 class Location;
@@ -37,7 +37,6 @@ class HttpResponse
         std::string _contentType;
         std::string _contentLength;
         
-        // This remembers the path of large files so we can send them piece by piece
         std::string responseFilePath; 
 
         int         _client_fd;
@@ -60,7 +59,7 @@ class HttpResponse
         void setreasonPhrase();
         void fill_statusmap();
         void setContentType(const std::string& path);
-        void setContentLength(size_t value); // Changed to size_t to match the .cpp file
+        void setContentLength(size_t value);
         
         void readfile(std::string& path);
         void handleGet();

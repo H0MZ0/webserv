@@ -118,7 +118,7 @@ bool HttpRequest::_openBodyFile()
     mkdir(dir.c_str(), 0755);
 
     std::ostringstream ss;
-    // random string name for file
+    // random string name for file (based on pointer value to avoid collisions in concurrent requests)
     ss << dir << "/.tmp_body_" << reinterpret_cast<unsigned long>(this) << ".bin";
     _bodyFilePath = ss.str();
 
@@ -339,7 +339,6 @@ void HttpRequest::_parse()
         }
         else if (_state == BODY) 
         {
-            // ── Fixed-length body: stream _internalbuffer to disk ────────
             if (_internalbuffer.empty())
                 break;
 
@@ -387,7 +386,7 @@ void HttpRequest::_parseMultipartHeader()
     }
 
     std::string partHeaders = _internalbuffer.substr(0, hdrEnd);
-
+    // Extract filename from Content-Disposition, if present
     size_t fnPos = partHeaders.find("filename=\"");
     if (fnPos != std::string::npos)
     {

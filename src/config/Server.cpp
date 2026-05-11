@@ -8,7 +8,6 @@ Server::Server()
     serverNames.push_back("webServer");
     max_body = 1048576;
     index.push_back("index.html");
-    errorPage[404] = "errorPages/default.html";
 }
 
 void Server::parsPort(std::vector<std::string> &token, size_t &i)

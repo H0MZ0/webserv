@@ -84,40 +84,7 @@ void HttpResponse::readfile(std::string& path)
     {
         _statusCode = 403;
         return;
-    }
-
-    // If it is an error page, we read the text to change the numbers inside it
-    if (this->_statusCode >= 400) 
-    {
-        std::ifstream file(path.c_str(), std::ios::binary); 
-        if(!file.is_open()) {
-            this->_statusCode = 500;
-            return;
-        }
-        std::stringstream buffer;
-        buffer << file.rdbuf();
-        this->_body = buffer.str();
-
-        std::string codePlaceholder = "{{STATUS_CODE}}";
-        size_t posCode = _body.find(codePlaceholder);
-        if (posCode != std::string::npos) {
-            std::stringstream ss;
-            ss << _statusCode;
-            _body.replace(posCode, codePlaceholder.length(), ss.str());
-        }
-
-        std::string phrasePlaceholder = "{{REASON_PHRASE}}";
-        size_t posPhrase = _body.find(phrasePlaceholder);
-        if (posPhrase != std::string::npos) {
-            _body.replace(posPhrase, phrasePlaceholder.length(), _statusMap[_statusCode]);
-        }
-
-        std::stringstream ss_len;
-        ss_len << _body.length();
-        this->_contentLength = ss_len.str();
-        file.close(); 
-    }
-    else 
+    } 
     {
         // For normal files (images, videos), we just save the path and leave the text empty
         struct stat fileStat;
@@ -145,7 +112,7 @@ void HttpResponse::_loadErrorPage()
                                 (_server.geterrorpage()).at(_statusCode) : "";
     std::string errorPath = "";
 
-    if (!errorPageStr.empty() && errorPageStr != "errorPages/default.html") {
+    if (!errorPageStr.empty()) {
         
         if (errorPageStr[0] != '/')
             errorPath = _server.getroot() + "/" + errorPageStr;
@@ -155,8 +122,12 @@ void HttpResponse::_loadErrorPage()
 
     if (!errorPath.empty() && access(errorPath.c_str(), R_OK) == 0) 
     {
-        readfile(errorPath); 
-        return;
+        struct stat fileStat;
+        if (stat(errorPath.c_str(), &fileStat) == 0 && fileStat.st_size > 0)
+        {
+            readfile(errorPath); 
+            return;
+        }
     }
     
     std::stringstream ss;

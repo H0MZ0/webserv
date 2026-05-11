@@ -123,7 +123,6 @@ void HttpResponse::handleGet()
             return;
         }
 
-    // ... [Your existing autoindex and readfile logic remains exactly the same below this] ...    
     if (S_ISDIR(fileInfo.st_mode)) 
     {
         std::vector<std::string> indices;

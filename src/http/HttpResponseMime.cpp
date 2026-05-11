@@ -1,7 +1,3 @@
-/* ************************************************************************** */
-/*  HttpResponseMime.cpp                                                      */
-/*  MIME type identification, status code map, and reason phrase logic         */
-/* ************************************************************************** */
 
 #include "HttpResponse.hpp"
 
