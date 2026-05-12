@@ -5,7 +5,7 @@ Server::Server()
     port = 8000;
     host = "127.0.0.1";
     root = ".";
-    serverNames.push_back("webServer");
+    serverNames.push_back("");
     max_body = 1048576;
     index.push_back("index.html");
 }
@@ -47,6 +47,11 @@ void Server::parsServerName(std::vector<std::string> &token, size_t &i)
     serverNames.clear();
     while (i < token.size() && token[i] != ";")
     {
+        for (size_t j = 0; j < serverNames.size(); j++)
+        {
+            if (token[i] == serverNames[j])
+                throw std::runtime_error("Duplicate server name: " + token[i]);
+        }
         serverNames.push_back(token[i]);
         i++;
     }
