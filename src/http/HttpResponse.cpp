@@ -85,6 +85,23 @@ void HttpResponse::_applyCgiHeaders(const std::map<std::string, std::string>& cg
     setContentLength(_body.size());
 }
 
+bool HttpResponse::checkPermission(const std::string& path)
+{
+    if (access(path.c_str(), F_OK) != 0)
+    {
+        _statusCode = 404;
+        return false;
+    }
+
+    if (access(path.c_str(), X_OK) != 0)
+    {
+        _statusCode = 403;
+        return false;
+    }
+
+    return true;
+}
+
 void HttpResponse::handleGet() 
 {
     std::string fullPath = _buildFullPath();
@@ -97,6 +114,8 @@ void HttpResponse::handleGet()
 
     if (_location != NULL && !_location->getcgipass().empty()) 
     {
+            if(!checkPermission(fullPath))
+                return;
             CGI& cgi = _map[_client_fd].cgi;
             cgi.setScriptPath(fullPath);
             std::string ext = fullPath.substr(fullPath.find_last_of("."));
@@ -115,7 +134,6 @@ void HttpResponse::handleGet()
                 ev_in.data.fd = readFd;
                 epoll_ctl(_fdepoll, EPOLL_CTL_ADD, readFd, &ev_in);
                 
-                // CRITICAL FIX: Close the write pipe instantly so the CGI script starts!
                 cgi.writeBodyChunk(); 
             } else {
                 _statusCode = 500;
@@ -191,7 +209,7 @@ void HttpResponse::handlePost()
             std::string ext = fullPath.substr(fullPath.find_last_of("."));
             cgi.setInterpreter(_location->getcgipass()[ext]);
             cgi.buildEnvironment(_request, _server, *_location);
-            cgi.setRequestBody(_request.getBodyFilePath());
+            // cgi.setRequestBody(_request.getBodyFilePath());
             cgi.setTimeout(5);
             
             // --- NEW EPOLL CGI SETUP (WITH WRITE FD) ---
@@ -365,5 +383,16 @@ std::string HttpResponse::buildResponse()
 std::string HttpResponse::generateCgiResponse(CGI& cgi) {
     _body = cgi.getOutput();
     _applyCgiHeaders(cgi.getHeaders());
+    
+    std::string rawOutput = cgi.getRawOutput();
+    bool missingSperator = (rawOutput.find("\r\n\r\n") == std::string::npos && 
+                             rawOutput.find("\n\n") == std::string::npos);
+    if (cgi.getExitStatus() != 0 || (_body.empty() && cgi.getHeaders().empty()) || missingSperator) {
+        _statusCode = 502; 
+        _body.clear();
+        _headers.clear();
+        _loadErrorPage(); 
+    }
+    
     return generateFinalResponse();
 }

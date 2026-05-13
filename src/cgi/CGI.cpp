@@ -24,18 +24,17 @@ static std::string _toHttpEnvKey(const std::string& headerName) {
 }
 
 CGI::CGI() : _pid(-1), _exitStatus(-1), _timeout(30), _startTime(0) {
-    _inputPipe[0] = _inputPipe[1] = -1;
     _outputPipe[0] = _outputPipe[1] = -1;
 }
 
 CGI::~CGI() {
-    _closePipes();
+    _closePipe();
     killCGI();
 }
 
 void CGI::setScriptPath(const std::string& path) { _scriptPath = path; }
 void CGI::setInterpreter(const std::string& interpreter) { _interpreterPath = interpreter; }
-void CGI::setRequestBody(const std::string& body) { _body = body; }
+void CGI::setBodyFilePath(const std::string& path) { _bodyFilePath = path; }
 void CGI::setTimeout(int seconds) { _timeout = seconds; }
 
 void CGI::buildEnvironment(const HttpRequest& req, Server& srv, Location& loc) {
@@ -76,7 +75,7 @@ void CGI::buildEnvironment(const HttpRequest& req, Server& srv, Location& loc) {
     std::string contentLength = _getHeaderValue(req, "content-length");
     if (contentLength.empty()) {
         std::ostringstream lenStream;
-        lenStream << _body.size();
+        lenStream << req.getContentLength();
         contentLength = lenStream.str();
     }
 
@@ -96,16 +95,13 @@ void CGI::addEnvVar(const std::string& key, const std::string& value) {
 }
 
 void CGI::_setupPipes() {
-    if (pipe(_inputPipe) == -1 || pipe(_outputPipe) == -1) {
+    if (pipe(_outputPipe) == -1) {
         throw std::runtime_error("Failed to create CGI pipes");
     }
     fcntl(_outputPipe[0], F_SETFL, O_NONBLOCK);
-    fcntl(_inputPipe[1],  F_SETFL, O_NONBLOCK);
 }
 
-void CGI::_closePipes() {
-    if (_inputPipe[0]  != -1) { close(_inputPipe[0]);  _inputPipe[0] = -1; }
-    if (_inputPipe[1]  != -1) { close(_inputPipe[1]);  _inputPipe[1] = -1; }
+void CGI::_closePipe() {
     if (_outputPipe[0] != -1) { close(_outputPipe[0]); _outputPipe[0] = -1; }
     if (_outputPipe[1] != -1) { close(_outputPipe[1]); _outputPipe[1] = -1; }
 }
@@ -131,15 +127,40 @@ void CGI::_freeEnvArray(char** env) {
 }
 
 void CGI::_executeChild() {
-    if (dup2(_inputPipe[0], STDIN_FILENO) == -1)   _exit(1);
+    if (!_bodyFilePath.empty()) {
+        int fd = open(_bodyFilePath.c_str(), O_RDONLY);
+        if (fd != -1) {
+            dup2(fd, STDIN_FILENO);
+            close(fd);
+        } else {
+            _exit(1);
+        }
+    } else {
+        int devNull = open("/dev/null", O_RDONLY);
+        if (devNull != -1) {
+            dup2(devNull, STDIN_FILENO);
+            close(devNull);
+        }
+    }
     if (dup2(_outputPipe[1], STDOUT_FILENO) == -1) _exit(1);
-    _closePipes();
+    
+    int devNull = open("/dev/null", O_WRONLY);
+    if (devNull != -1) {
+        dup2(devNull, STDERR_FILENO);
+        close(devNull);
+    }
+
+    _closePipe();
 
     for (int fd = 3; fd < 1024; fd++) close(fd);
 
     char** env = _envToArray();
     char* const args[] = {const_cast<char*>(_interpreterPath.c_str()), const_cast<char*>(_scriptPath.c_str()), NULL};
     execve(_interpreterPath.c_str(), args, env);
+
+    std::string errorResponse = "Status: 500 Internal Server Error\r\nContent-Type: text/plain\r\n\r\nCGI Execution Failed: Invalid interpreter or script.\n";
+    write(STDOUT_FILENO, errorResponse.c_str(), errorResponse.size());
+
     _freeEnvArray(env);
     _exit(1);
 }
@@ -156,40 +177,16 @@ bool CGI::startCGI() {
     if (_pid == -1) return false;
     if (_pid == 0) _executeChild();
     
-    // Parent keeps write-end of input pipe and read-end of output pipe
-    close(_inputPipe[0]);  _inputPipe[0]  = -1;
     close(_outputPipe[1]); _outputPipe[1] = -1;
     return true;
 }
 
 int CGI::getReadFd() const { return _outputPipe[0]; }
-int CGI::getWriteFd() const { return _inputPipe[1]; }
+int CGI::getWriteFd() const { return -1; }
 pid_t CGI::getPid() const { return _pid; }
 
 ssize_t CGI::writeBodyChunk() {
-    if (_inputPipe[1] == -1) return 0;
-    
-    // If there is no body, close the pipe immediately to signal EOF
-    if (_body.empty()) {
-        close(_inputPipe[1]);
-        _inputPipe[1] = -1;
-        return -1;
-    }
-
-    ssize_t bytes = write(_inputPipe[1], _body.c_str(), _body.size());
-    if (bytes > 0) {
-        _body.erase(0, bytes);
-    } else if (bytes < 0) {
-        return 0; // Don't close! Just wait for the next epoll cycle.
-    }
-    
-    // Close only if body is empty or a fatal error occurred
-    if (_body.empty() || (bytes < 0)) {
-        close(_inputPipe[1]);
-        _inputPipe[1] = -1;
-        return -1;
-    }
-    return bytes;
+    return -1;
 }
 
 ssize_t CGI::readOutputChunk() {
@@ -201,11 +198,9 @@ ssize_t CGI::readOutputChunk() {
     if (bytes > 0) {
         _rawOutput.append(buffer, bytes);
     } else if (bytes == 0) { 
-        // EOF received, CGI is done
         close(_outputPipe[0]);
         _outputPipe[0] = -1;
     } else if (bytes < 0) { 
-        // Fatal Error
         close(_outputPipe[0]);
         _outputPipe[0] = -1;
     }

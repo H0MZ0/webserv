@@ -57,6 +57,51 @@ void handleNewConnection(std::map<int, ClientInfo>& map, int fdepoll, int fd, co
     }
 }
 
+void processCgiEvent(int event_fd, uint32_t event_flags, std::map<int, int>& cgiToClient, std::map<int, ClientInfo>& map, int fdepoll)
+{
+    int client_fd = cgiToClient[event_fd];
+
+    if (map.find(client_fd) == map.end()) {
+        epoll_ctl(fdepoll, EPOLL_CTL_DEL, event_fd, NULL);
+        close(event_fd);
+        cgiToClient.erase(event_fd);
+        return; 
+    }
+
+    if (event_flags & EPOLLOUT) {
+        if (map[client_fd].cgi.writeBodyChunk() == -1) {
+            epoll_ctl(fdepoll, EPOLL_CTL_DEL, event_fd, NULL);
+            cgiToClient.erase(event_fd);
+        }
+    }
+    
+    if (event_flags & (EPOLLIN | EPOLLHUP | EPOLLERR)) {
+        map[client_fd].cgi.readOutputChunk();
+        
+        if (map[client_fd].cgi.getReadFd() == -1) {
+            map[client_fd].cgi.parseOutput();
+            map[client_fd].is_cgi_running = false;
+            map[client_fd].cgi.isDone(); 
+            
+            HttpResponse response(map[client_fd].req, *map[client_fd].selected, client_fd, fdepoll, cgiToClient, map);
+            
+            std::string sessionID = g_sessionManager.startSession(map[client_fd].req);
+            response.setHeader("Set-Cookie", g_sessionManager.buildSetCookieHeader(sessionID));
+            
+            map[client_fd].headers = response.generateCgiResponse(map[client_fd].cgi);
+            map[client_fd].resp_read = 0;
+            
+            epoll_ctl(fdepoll, EPOLL_CTL_DEL, event_fd, NULL);
+            cgiToClient.erase(event_fd);
+            
+            struct epoll_event ev_client;
+            ev_client.events = EPOLLOUT;
+            ev_client.data.fd = client_fd;
+            epoll_ctl(fdepoll, EPOLL_CTL_MOD, client_fd, &ev_client);
+        }
+    }
+}
+
 void startConnection(ListenFdMap &listenFdToServers, int fdepoll)
 {
     std::map<int , ClientInfo> map;
@@ -69,68 +114,16 @@ void startConnection(ListenFdMap &listenFdToServers, int fdepoll)
         waitepoll = epoll_wait(fdepoll, events, 12, 5000);
         if (waitepoll == -1) continue;
 
-
-
-
-
         for (int i = 0; i < waitepoll; ++i)
         {
             int event_fd = events[i].data.fd;
 
-            // --- 1. IS THIS A CGI PIPE? ---
             if (cgiToClient.find(event_fd) != cgiToClient.end()) 
             {
-                int client_fd = cgiToClient[event_fd];
-
-                // FIX: If the user closed their browser, clean up the pipe to prevent a crash
-                if (map.find(client_fd) == map.end()) {
-                    epoll_ctl(fdepoll, EPOLL_CTL_DEL, event_fd, NULL);
-                    close(event_fd);
-                    cgiToClient.erase(event_fd);
-                    continue;
-                }
-
-                // Write body to CGI (POST)
-                if (events[i].events & EPOLLOUT) {
-                    if (map[client_fd].cgi.writeBodyChunk() == -1) {
-                        epoll_ctl(fdepoll, EPOLL_CTL_DEL, event_fd, NULL);
-                        cgiToClient.erase(event_fd);
-                    }
-                }
-                
-                // Read output from CGI (FIX: Added EPOLLHUP and EPOLLERR so it never misses EOF)
-                if (events[i].events & (EPOLLIN | EPOLLHUP | EPOLLERR)) {
-                    map[client_fd].cgi.readOutputChunk();
-                    
-                    // If read FD is -1, the pipe closed. CGI is done!
-                    if (map[client_fd].cgi.getReadFd() == -1) {
-                        map[client_fd].cgi.parseOutput();
-                        map[client_fd].is_cgi_running = false;
-                        map[client_fd].cgi.isDone(); 
-                        
-                        // --- REBUILD THE RESPONSE WITH CGI DATA ---
-                        HttpResponse response(map[client_fd].req, *map[client_fd].selected, client_fd, fdepoll, cgiToClient, map);
-                        
-                        std::string sessionID = g_sessionManager.startSession(map[client_fd].req);
-                        response.setHeader("Set-Cookie", g_sessionManager.buildSetCookieHeader(sessionID));
-                        
-                        map[client_fd].headers = response.generateCgiResponse(map[client_fd].cgi);
-                        map[client_fd].resp_read = 0;
-                        
-                        epoll_ctl(fdepoll, EPOLL_CTL_DEL, event_fd, NULL);
-                        cgiToClient.erase(event_fd);
-                        
-                        // Trigger final send
-                        struct epoll_event ev_client;
-                        ev_client.events = EPOLLOUT;
-                        ev_client.data.fd = client_fd;
-                        epoll_ctl(fdepoll, EPOLL_CTL_MOD, client_fd, &ev_client);
-                    }
-                }
+                processCgiEvent(event_fd, events[i].events, cgiToClient, map, fdepoll);
                 continue; 
             }
 
-            // --- 2. REGULAR CLIENT/SERVER EVENTS ---
             ListenFdMap::iterator tmp = listenFdToServers.find(event_fd);
             if (tmp != listenFdToServers.end()) {
                 handleNewConnection(map, fdepoll, event_fd, tmp->second);
@@ -140,8 +133,6 @@ void startConnection(ListenFdMap &listenFdToServers, int fdepoll)
                 if ((events[i].events & EPOLLOUT) && map.find(event_fd) != map.end())
                     handleClientWrite(map, event_fd);
             }
-
-
         }
         checkTimeouts(map);
     }

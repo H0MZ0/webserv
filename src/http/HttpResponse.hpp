@@ -71,6 +71,7 @@ class HttpResponse
         std::string getResponseFilePath() const;
         void setHeader(const std::string& key, const std::string& value);
         std::string generateCgiResponse(CGI& cgi);
+        bool checkPermission(const std::string& path);
 };
 
 #endif
