@@ -10,35 +10,6 @@ void nonblocking(int fd)
         throw std::runtime_error("Failed to set rules for user " + intToString(fd));
 }
 
-void handleCGITimeout(std::map<int, ClientInfo>::iterator& it, int fdepoll, std::map<int, int>& cgiToClient, std::map<int, ClientInfo>& map)
-{
-    logWarning("⏳ CGI Timeout, killing CGI for client ID: " + intToString(it->first));
-
-    int readFd = it->second.cgi.getReadFd();
-
-    if (readFd != -1)
-    {
-        epoll_ctl(fdepoll, EPOLL_CTL_DEL, readFd, NULL);
-        cgiToClient.erase(readFd);
-    }
-
-    it->second.is_cgi_running = false;
-
-    it->second.req.setStatusCode(504);
-    it->second.req.setError();
-
-    HttpResponse response(it->second.req, *it->second.selected, it->first, fdepoll, cgiToClient, map);
-    it->second.headers = response.buildResponse();
-    it->second.resp_read = 0;
-
-    struct epoll_event ev_client;
-    ev_client.events = EPOLLOUT;
-    ev_client.data.fd = it->first;
-
-    epoll_ctl(fdepoll, EPOLL_CTL_MOD, it->first, &ev_client);
-
-    ++it;
-}
 
 void checkTimeouts(std::map<int, ClientInfo>& map, int fdepoll, std::map<int, int>& cgiToClient)
 {
@@ -54,7 +25,7 @@ void checkTimeouts(std::map<int, ClientInfo>& map, int fdepoll, std::map<int, in
         {
             logWarning("⏳ User was silent too long, removing ID: " + intToString(it->first));
             close(it->first);
-            std::remove(it->second.path.c_str());
+            // std::remove(it->second.path.c_str());
             map.erase(it++);
         }
         else
@@ -67,9 +38,7 @@ void handleNewConnection(std::map<int, ClientInfo>& map, int fdepoll, int fd, co
 {
     while(1)
     {
-        struct sockaddr_in client_addr;
-        socklen_t client_len = sizeof(client_addr);
-        int client_fd = accept(fd, (struct sockaddr *)&client_addr, &client_len);
+        int client_fd = accept(fd, NULL, NULL);
         if (client_fd < 0)
             break;
         log("New user arrived:  (ID: " + intToString(client_fd) + ")");
@@ -80,99 +49,55 @@ void handleNewConnection(std::map<int, ClientInfo>& map, int fdepoll, int fd, co
         epoll_ctl(fdepoll, EPOLL_CTL_ADD, client_fd, &newcl);
 
         ClientInfo client;
-        std::stringstream ss;
-        ss << "/tmp/request_" << client_fd << ".txt";
-        client.path = ss.str();
         client.candidates = candidates;
         client.selected = NULL;
         client.cltime = time(0);
-        if (!candidates.empty())// this should change 
-            client.req.setServerConfig(candidates[0]);
+        client.req.setServerConfig(candidates[0]);// check if can be empty 
         map[client_fd] = client;
     }
 }
 
-void processCgiEvent(int event_fd, uint32_t event_flags, std::map<int, int>& cgiToClient, std::map<int, ClientInfo>& map, int fdepoll)
-{
-    int client_fd = cgiToClient[event_fd];
 
-    if (map.find(client_fd) == map.end() || !map[client_fd].is_cgi_running || 
-       (map[client_fd].cgi.getReadFd() != event_fd && map[client_fd].cgi.getWriteFd() != event_fd)) {
-        epoll_ctl(fdepoll, EPOLL_CTL_DEL, event_fd, NULL);
-        close(event_fd);
-        cgiToClient.erase(event_fd);
-        return; 
-    }
-
-    if (event_flags & EPOLLOUT) {
-        if (map[client_fd].cgi.writeBodyChunk() == -1) {
-            epoll_ctl(fdepoll, EPOLL_CTL_DEL, event_fd, NULL);
-            cgiToClient.erase(event_fd);
-        }
-    }
-    
-    if (event_flags & (EPOLLIN | EPOLLHUP | EPOLLERR)) {
-        map[client_fd].cgi.readOutputChunk();
-        
-        if (map[client_fd].cgi.getReadFd() == -1) {
-            map[client_fd].cgi.parseOutput();
-            map[client_fd].is_cgi_running = false;
-            map[client_fd].cgi.isDone(); 
-            
-            HttpResponse response(map[client_fd].req, *map[client_fd].selected, client_fd, fdepoll, cgiToClient, map);
-            
-            std::string sessionID = g_sessionManager.startSession(map[client_fd].req);
-            response.setHeader("Set-Cookie", g_sessionManager.buildSetCookieHeader(sessionID));
-            
-            map[client_fd].headers = response.generateCgiResponse(map[client_fd].cgi);
-            map[client_fd].resp_read = 0;
-            
-            epoll_ctl(fdepoll, EPOLL_CTL_DEL, event_fd, NULL);
-            cgiToClient.erase(event_fd);
-            
-            struct epoll_event ev_client;
-            ev_client.events = EPOLLOUT;
-            ev_client.data.fd = client_fd;
-            epoll_ctl(fdepoll, EPOLL_CTL_MOD, client_fd, &ev_client);
-        }
-    }
-}
 
 void startConnection(ListenFdMap &listenFdToServers, int fdepoll)
 {
     std::map<int , ClientInfo> map;
     std::map<int, int> cgiToClient; 
     int waitepoll;
-
     while (g_server_running)
     {
         struct epoll_event events[12];
         waitepoll = epoll_wait(fdepoll, events, 12, 5000);
-        if (waitepoll == -1) continue;
+        if (waitepoll == -1) 
+        {
+            if(errno == EINTR) continue;
+            else
+            {
+                cleanupAndExit(map, fdepoll, listenFdToServers);
+                throw std::runtime_error("EPOLL_WAIT error");
+            }
+        }
 
         for (int i = 0; i < waitepoll; ++i)
         {
             int event_fd = events[i].data.fd;
-
-            if (cgiToClient.find(event_fd) != cgiToClient.end()) 
-            {
-                processCgiEvent(event_fd, events[i].events, cgiToClient, map, fdepoll);
-                continue; 
-            }
-
             ListenFdMap::iterator tmp = listenFdToServers.find(event_fd);
-            if (tmp != listenFdToServers.end()) {
+            if (tmp != listenFdToServers.end())
                 handleNewConnection(map, fdepoll, event_fd, tmp->second);
-            } else {
-                if (events[i].events & EPOLLIN)
+            else 
+            {
+                if (cgiToClient.find(event_fd) != cgiToClient.end())
+                    processCgiEvent(event_fd, events[i].events, cgiToClient, map, fdepoll);
+                else if (events[i].events & EPOLLIN)
                     handleClientRead(map, fdepoll, event_fd, cgiToClient);
-                if ((events[i].events & EPOLLOUT) && map.find(event_fd) != map.end())
+                else if ((events[i].events & EPOLLOUT) && map.find(event_fd) != map.end())
                     handleClientWrite(map, event_fd);
             }
         }
         checkTimeouts(map, fdepoll, cgiToClient);
     }
     cleanupAndExit(map, fdepoll, listenFdToServers);
+    logSuccess("System shut down cleanly. Goodbye! 👋");
 }
 
 void closeListenSockets(ListenFdMap &listenFdToServers, std::string message)
@@ -210,10 +135,11 @@ void startListenSocket(std::vector<Server> &servers, ListenFdMap &listenFdToServ
         if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) < 0)
             closeListenSockets(listenFdToServers, "Failed to configure option socket");
         struct sockaddr_in address;
-        address.sin_family = AF_INET;
+         address.sin_family = AF_INET;
         address.sin_addr.s_addr = inet_addr((servers[i].gethost()).c_str());
+        std::cout << address.sin_addr.s_addr << std::endl;
         address.sin_port = htons(servers[i].getport());
-        if (bind(fd, (struct sockaddr *)&address, sizeof(address)) < 0)
+        if (bind(fd, (struct sockaddr *)&address, sizeof(address)) < 0 || address.sin_addr.s_addr == INADDR_NONE)
             closeListenSockets(listenFdToServers, "Failed to bind entrance to " + Url);
         if (listen(fd, 10) < 0)
             closeListenSockets(listenFdToServers, "Failed to listen at entrance ");

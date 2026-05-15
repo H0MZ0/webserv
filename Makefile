@@ -1,50 +1,37 @@
-NAME        := webserv
+NAME        = webserv
+CXX         = c++
+CXXFLAGS    = -Wall -Wextra -Werror -std=c++98 -fsanitize=address -I./src -I./src/cgi -I./src/http -I./src/server -I./src/config
+RM          = rm -rf
 
-CXX         := c++
-CXXFLAGS    := -Wall -Wextra -Werror -std=c++98 -fsanitize=address -MMD -MP # -MMD -MP for dependency tracking (for hpp files included in cpp files)
-INCLUDES    := -I./src -I./src/cgi -I./src/http -I./src/server -I./src/config
-RM          := rm -rf
+SRCS        = \
+              src/main.cpp \
+              src/config/ConfigFileParsing.cpp \
+              src/config/Location.cpp \
+              src/config/Server.cpp \
+              src/server/clientRead.cpp \
+              src/server/clientWrite.cpp \
+              src/server/logs.cpp \
+              src/server/startConnection.cpp \
+              src/server/utils.cpp \
+              src/server/cgi.cpp \
+              src/http/HttpRequest.cpp \
+              src/http/HttpResponse.cpp \
+              src/http/HttpResponseMime.cpp \
+              src/http/HttpResponseParser.cpp \
+              src/http/HttpResponseUtils.cpp \
+              src/cgi/CGI.cpp \
+              src/cgi/Session.cpp
 
-# --- Directories ---
-SRC_DIR     := src
-OBJ_DIR     := obj
+OBJS = $(SRCS:.cpp=.o)
 
-# --- Source Files ---
-SRCS        := \
-    $(SRC_DIR)/main.cpp \
-    $(SRC_DIR)/config/ConfigFileParsing.cpp \
-    $(SRC_DIR)/config/Location.cpp \
-    $(SRC_DIR)/config/Server.cpp \
-    $(SRC_DIR)/server/clientRead.cpp \
-    $(SRC_DIR)/server/clientWrite.cpp \
-    $(SRC_DIR)/server/logs.cpp \
-    $(SRC_DIR)/server/startConnection.cpp \
-    $(SRC_DIR)/server/utils.cpp \
-    $(SRC_DIR)/http/HttpRequest.cpp \
-    $(SRC_DIR)/http/HttpResponse.cpp \
-    $(SRC_DIR)/http/HttpResponseMime.cpp \
-    $(SRC_DIR)/http/HttpResponseParser.cpp \
-    $(SRC_DIR)/http/HttpResponseUtils.cpp \
-    $(SRC_DIR)/cgi/CGI.cpp \
-    $(SRC_DIR)/cgi/Session.cpp
-
-# --- Object and Dependency Files ---
-OBJS        := $(SRCS:$(SRC_DIR)/%.cpp=$(OBJ_DIR)/%.o)
-DEPS        := $(OBJS:.o=.d)
-
-# --- Rules ---
 all: $(NAME)
 
 $(NAME): $(OBJS)
-	@$(CXX) $(CXXFLAGS) $(INCLUDES) -o $(NAME) $(OBJS)
+	@$(CXX) $(CXXFLAGS)  -o $(NAME) $(OBJS)
 	@echo "✅ $(NAME) compiled successfully!"
 
-$(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp
-	@mkdir -p $(@D)
-	@$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
-
 clean:
-	@$(RM) $(OBJ_DIR)
+	@$(RM) $(OBJS)
 	@echo "🧹 Objects cleaned!"
 
 fclean: clean
@@ -52,7 +39,7 @@ fclean: clean
 	@echo "🧹 $(NAME) binary cleaned!"
 
 re: fclean all
--include $(DEPS)
 
+.SECONDARY: $(OBJS)
 
 .PHONY: all clean fclean re

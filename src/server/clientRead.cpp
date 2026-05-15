@@ -69,7 +69,7 @@ void setMapResponse(std::map<int, ClientInfo>& map, int fd, int fdepoll, std::ma
 
 void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd, std::map<int, int>& cgiToClient)
 {
-    char buffer[131072] = {0};
+    char buffer[64*1024] = {0};
     ssize_t bytes_read = recv(fd, buffer, sizeof(buffer) - 1, 0);
     map[fd].cltime = time(0);
     if (bytes_read > 0)
@@ -89,4 +89,5 @@ void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd, std::
     }
     else if(bytes_read == 0 || bytes_read == -1)
         closeClient(fd, map);
+    // here need to close fd of client && delete it from map of client
 }

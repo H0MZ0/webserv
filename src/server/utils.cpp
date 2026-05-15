@@ -20,7 +20,7 @@ void closeClient(int fd, std::map<int, ClientInfo>& map)
     if(map.find(fd) != map.end())
     {
         map[fd].file.close();
-        std::remove(map[fd].path.c_str());
+        // std::remove(map[fd].path.c_str());-> not used 
         // Also remove any body temp file that may still be on disk
         // (e.g. client disconnected before HttpResponse consumed it)
         const std::string& bodyPath = map[fd].req.getBodyFilePath();
@@ -37,11 +37,10 @@ void cleanupAndExit(std::map<int, ClientInfo>& map, int fdepoll, ListenFdMap& li
     while (it != map.end())
     {
         close(it->first);
-        std::remove(it->second.path.c_str());
+        // std::remove(it->second.path.c_str());
         ++it;
     }
     map.clear();
     close(fdepoll);
     closefds(listenFdToServers);
-    logSuccess("System shut down cleanly. Goodbye! 👋");
 }

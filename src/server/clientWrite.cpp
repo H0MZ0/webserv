@@ -3,7 +3,7 @@
 void sendHeaders(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
 {
     size_t remaining = client.headers.length() - client.resp_read;
-    ssize_t bytes_sent = send(fd, client.headers.c_str() + client.resp_read, remaining, MSG_NOSIGNAL); 
+    ssize_t bytes_sent = send(fd, client.headers.c_str() + client.resp_read, remaining, 0); 
     
     
     if (bytes_sent > 0)
@@ -37,7 +37,7 @@ void sendBodyChunk(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
 
     if (b_send > 0)
     {
-        ssize_t b_sent = send(fd, buffer, b_send, MSG_NOSIGNAL); 
+        ssize_t b_sent = send(fd, buffer, b_send, 0); 
         if (b_sent > 0)
         {
             client.resp_read += b_sent;
