@@ -10,11 +10,46 @@ void nonblocking(int fd)
         throw std::runtime_error("Failed to set rules for user " + intToString(fd));
 }
 
-void checkTimeouts(std::map<int, ClientInfo>& map)
+void handleCGITimeout(std::map<int, ClientInfo>::iterator& it, int fdepoll, std::map<int, int>& cgiToClient, std::map<int, ClientInfo>& map)
+{
+    logWarning("⏳ CGI Timeout, killing CGI for client ID: " + intToString(it->first));
+
+    int readFd = it->second.cgi.getReadFd();
+
+    if (readFd != -1)
+    {
+        epoll_ctl(fdepoll, EPOLL_CTL_DEL, readFd, NULL);
+        cgiToClient.erase(readFd);
+    }
+
+    it->second.is_cgi_running = false;
+
+    it->second.req.setStatusCode(504);
+    it->second.req.setError();
+
+    HttpResponse response(it->second.req, *it->second.selected, it->first, fdepoll, cgiToClient, map);
+    it->second.headers = response.buildResponse();
+    it->second.resp_read = 0;
+
+    struct epoll_event ev_client;
+    ev_client.events = EPOLLOUT;
+    ev_client.data.fd = it->first;
+
+    epoll_ctl(fdepoll, EPOLL_CTL_MOD, it->first, &ev_client);
+
+    ++it;
+}
+
+void checkTimeouts(std::map<int, ClientInfo>& map, int fdepoll, std::map<int, int>& cgiToClient)
 {
     std::map<int, ClientInfo>::iterator it = map.begin();
     while (it != map.end())
     {
+        if (it->second.is_cgi_running && it->second.cgi.checkTimeout())
+        {
+            handleCGITimeout(it, fdepoll, cgiToClient, map);
+            continue;
+        }
         if (time(NULL) - it->second.cltime > 10)
         {
             logWarning("⏳ User was silent too long, removing ID: " + intToString(it->first));
@@ -134,7 +169,7 @@ void startConnection(ListenFdMap &listenFdToServers, int fdepoll)
                     handleClientWrite(map, event_fd);
             }
         }
-        checkTimeouts(map);
+        checkTimeouts(map, fdepoll, cgiToClient);
     }
     cleanupAndExit(map, fdepoll, listenFdToServers);
 }

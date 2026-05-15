@@ -74,6 +74,7 @@ class HttpRequest {
         const std::string& getPath()           const { return _path; }
         const std::string& getQueryString()    const { return _queryString; }
         int   getStatusCode()                  const { return _statusCode; }
+        void  setStatusCode(int code)                { _statusCode = code; }
         const std::string& getHttpVersion()    const { return _httpversion; }
         const std::map<std::string, std::string>& getHeaders() const { return _headers; }
         const std::string& getBody()           const { return _body; }
@@ -81,6 +82,7 @@ class HttpRequest {
         const std::string& getUploadFilename() const { return _uploadFilename; }
         bool  isFinished()                     const { return _state == DONE; }
         bool  hasError()                       const { return _state == ERROR; }
+        void  setError()                             { _state = ERROR; }
         size_t getContentLength()              const { return _contentLength; }
         void setHeader(const std::string& key, const std::string& value);
 };

@@ -23,7 +23,7 @@ static std::string _toHttpEnvKey(const std::string& headerName) {
     return result;
 }
 
-CGI::CGI() : _pid(-1), _exitStatus(-1), _timeout(30), _startTime(0) {
+CGI::CGI() : _pid(-1), _exitStatus(-1), _timeout(1), _startTime(0) {
     _outputPipe[0] = _outputPipe[1] = -1;
 }
 
