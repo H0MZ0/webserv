@@ -96,7 +96,8 @@ void processCgiEvent(int event_fd, uint32_t event_flags, std::map<int, int>& cgi
 {
     int client_fd = cgiToClient[event_fd];
 
-    if (map.find(client_fd) == map.end()) {
+    if (map.find(client_fd) == map.end() || !map[client_fd].is_cgi_running || 
+       (map[client_fd].cgi.getReadFd() != event_fd && map[client_fd].cgi.getWriteFd() != event_fd)) {
         epoll_ctl(fdepoll, EPOLL_CTL_DEL, event_fd, NULL);
         close(event_fd);
         cgiToClient.erase(event_fd);

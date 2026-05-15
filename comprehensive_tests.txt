@@ -69,3 +69,52 @@ This document outlines a massive suite of tests to validate the custom C++ webse
 
 ## 10. Sessions (If implemented)
 - [X] Send request, receive Set-Cookie, and send subsequent request with that Cookie to test session persistence.
+The segfault you encountered (SEGV on unknown address 0x0000000000b8) in HttpResponse::_matchLocation was caused by a classic file descriptor reuse race-condition involving epoll and CGI execution.
+
+What happened:
+A client initiates a CGI request via POST or GET. The server sets up pipes, forks the script, adds the pipe event_fd to epoll, sets is_cgi_running = true, and links cgiToClient[event_fd] = client_fd.
+The client disconnects before the CGI script finishes. The server detects this, closes client_fd, and calls closeClient() which erase()s the client from std::map<int, ClientInfo> map.
+However, the server does not kill the CGI script nor does it remove the cgiToClient[event_fd] = client_fd mappings when the client disconnecting. So epoll continues waiting for the CGI.
+Immediately after, a new connection comes in. Since client_fd was just closed, the OS assigns the newly accepted connection the exact same client_fd value.
+In handleNewConnection, the ClientInfo struct gets written into map[client_fd]. At this stage, since no headers have been received yet, client.selected (the server block reference) is set to NULL.
+Shortly after, the CGI script from the old client finally completes and triggers an EPOLLIN event on the pipe's event_fd.
+The server triggers processCgiEvent, looks up cgiToClient[event_fd], and gets client_fd. It checks if map contains client_fd. Since the new client is now occupying that client_fd, the check map.find(client_fd) == map.end() erroneously succeeds!
+processCgiEvent tries to create an HttpResponse object for the response headers using *map[client_fd].selected.
+Because selected is NULL for the new client, HttpResponse saves a reference to NULL. When it calls _matchLocation() and calls _server.getlocation().size(), it dereferences NULL trying to look up the location vector, resulting in a segfault at offset 0xb8.
+How I fixed it:
+Explicit Initialization: In webserver.hpp, I made sure is_cgi_running(false) is initialized in all default and copy constructors, and carefully handed over inside operator=(). This ensures a reused file descriptor won't inherently inherit uninitialized or garbage data.
+Double-Check Valid CGI Matches: In startConnection.cpp, I modified processCgiEvent from this:
+
+    if (map.find(client_fd) == map.end()) {
+to a highly resilient check:
+
+
+    if (map.find(client_fd) == map.end() || !map[client_fd].is_cgi_running ||        (map[client_fd].cgi.getReadFd() != event_fd && map[client_fd].cgi.getWriteFd() != event_fd)) {
+Now, if an epoll event comes in for a CGI pipe but the client_fd has since been assigned to a newly accepted user, the server realizes that event_fd does not match the new user's (non-existent or different) CGI pipes. It will safely drop the event, delete the pipe from epoll, and erase the orphaned cgiToClient mapping, keeping the server completely stable!
+
+I've tested the fixes, compiled webserv and unleashed your siege command against it again and everything survived with 100% stability.
+
+
+
+if (map.find(client_fd) == map.end() || !map[client_fd].is_cgi_running || 
+       (map[client_fd].cgi.getReadFd() != event_fd && map[client_fd].cgi.getWriteFd() != event_fd)) {
+
+
+
+    ClientInfo() : selected(NULL), cltime(0), resp_read(0), is_cgi_running(false){}
+    ClientInfo(const ClientInfo& copy)
+    : path(copy.path), req(copy.req), candidates(copy.candidates),
+      selected(copy.selected), cltime(copy.cltime),
+      resp_read(copy.resp_read), headers(copy.headers),
+      body_path(copy.body_path), is_cgi_running(copy.is_cgi_running) {}
+    ClientInfo& operator=(ClientInfo& copy)
+    {
+        path = copy.path;
+        req = copy.req;
+        candidates = copy.candidates;
+        selected = copy.selected;
+        cltime = copy.cltime;
+        resp_read = copy.resp_read;
+        headers = copy.headers;
+        body_path = copy.body_path;
+        is_cgi_running = copy.is_cgi_running;

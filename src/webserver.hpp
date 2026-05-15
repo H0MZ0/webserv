@@ -61,21 +61,23 @@ class ClientInfo
     std::ifstream file;   
     std::ofstream reqfile;  
 
-    ClientInfo() : selected(NULL), cltime(0), resp_read(0){}
+    ClientInfo() : selected(NULL), cltime(0), resp_read(0), is_cgi_running(false){}
     ClientInfo(const ClientInfo& copy)
     : path(copy.path), req(copy.req), candidates(copy.candidates),
       selected(copy.selected), cltime(copy.cltime),
       resp_read(copy.resp_read), headers(copy.headers),
-      body_path(copy.body_path) {}
+      body_path(copy.body_path), is_cgi_running(copy.is_cgi_running) {}
     ClientInfo& operator=(ClientInfo& copy)
     {
         path = copy.path;
         req = copy.req;
         candidates = copy.candidates;
+        selected = copy.selected;
         cltime = copy.cltime;
         resp_read = copy.resp_read;
         headers = copy.headers;
         body_path = copy.body_path;
+        is_cgi_running = copy.is_cgi_running;
         return (*this);        
     }
     CGI cgi;  
