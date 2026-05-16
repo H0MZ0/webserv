@@ -13,7 +13,8 @@ class CGI {
         std::map<std::string, std::string> _envVars;   
         std::string _scriptPath;                       
         std::string _interpreterPath;                  
-        std::string _bodyFilePath;                             
+        std::string _body;                             
+        int _inputPipe[2];                            
         int _outputPipe[2];                            
         pid_t _pid;                                    
         int _exitStatus;                               
@@ -27,7 +28,7 @@ class CGI {
         CGI& operator=(const CGI& other);
 
         void _setupPipes();
-        void _closePipe();
+        void _closePipes();
         void _executeChild();
         char** _envToArray();
         void _freeEnvArray(char** env);
@@ -38,7 +39,6 @@ class CGI {
         
         void setScriptPath(const std::string& path);
         void setInterpreter(const std::string& interpreter);
-        void setBodyFilePath(const std::string& path);
         void setTimeout(int seconds);
         
         void buildEnvironment(const HttpRequest& req, Server& srv, Location& loc);
