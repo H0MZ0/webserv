@@ -40,6 +40,10 @@ void sendBodyChunk(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
         ssize_t b_sent = send(fd, buffer, b_send, 0); 
         if (b_sent > 0)
         {
+            if (b_sent < b_send) {
+                // Rewind the file pointer by the amount of unsent bytes
+                client.file.seekg(b_sent - b_send, std::ios_base::cur);
+            }
             client.resp_read += b_sent;
             client.cltime = time(0); 
         }
