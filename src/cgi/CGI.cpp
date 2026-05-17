@@ -108,6 +108,7 @@ void CGI::_setupPipes() {
     }
     fcntl(_outputPipe[0], F_SETFL, O_NONBLOCK);
     fcntl(_inputPipe[1],  F_SETFL, O_NONBLOCK);
+    //check failled case please if you want :)
 }
 
 void CGI::_closePipes() {

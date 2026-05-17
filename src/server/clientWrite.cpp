@@ -13,8 +13,8 @@ void sendHeaders(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
     }
     else if (bytes_sent <= 0)// separate the case of line broken and user left quietly
     {
-        logError("Failed to send top information (ID: " + intToString(fd) + ")");
-        logClose("Line broken unexpectedly (ID: " + intToString(fd) + ")");
+        // logError("Failed to send top information (ID: " + intToString(fd) + ")");
+        // logClose("Line broken unexpectedly (ID: " + intToString(fd) + ")");
         closeClient(fd, map);
     }
 }
@@ -40,10 +40,8 @@ void sendBodyChunk(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
         ssize_t b_sent = send(fd, buffer, b_send, 0); 
         if (b_sent > 0)
         {
-            if (b_sent < b_send) {
-                // Rewind the file pointer by the amount of unsent bytes
+            if (b_sent < b_send)
                 client.file.seekg(b_sent - b_send, std::ios_base::cur);
-            }
             client.resp_read += b_sent;
             client.cltime = time(0); 
         }

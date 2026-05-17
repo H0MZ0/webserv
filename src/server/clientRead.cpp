@@ -75,7 +75,7 @@ void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd, std::
     if (bytes_read > 0)
     {
         std::string chunk(buffer, bytes_read);
-        map[fd].req.feed(chunk);
+        map[fd].req.feed(chunk);// why is this bool 
         if (map[fd].req.isFinished())
         {
             logSuccess("Finished reading incoming info for user: " + intToString(fd));
