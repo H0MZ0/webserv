@@ -55,7 +55,7 @@ void processCgiEvent(int event_fd, uint32_t event_flags, std::map<int, int>& cgi
         if (map[client_fd].cgi.getReadFd() == -1) {
             map[client_fd].cgi.parseOutput();
             map[client_fd].is_cgi_running = false;
-            map[client_fd].cgi.isDone(); 
+            map[client_fd].cgi.isDone();
             
             HttpResponse response(map[client_fd].req, *map[client_fd].selected, client_fd, fdepoll, cgiToClient, map);
             

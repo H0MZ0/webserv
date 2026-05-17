@@ -1,6 +1,18 @@
 #include "CGI.hpp"
 #include "Server.hpp"
 
+void CGI::reset()
+{
+    _body.clear();
+    _rawOutput.clear();
+    _responseBody.clear();
+    _cgiHeaders.clear();
+
+    _outputPipe[0] = -1;
+    _inputPipe[1] = -1;
+    _pid = -1;
+}
+
 static std::string _getHeaderValue(const HttpRequest& req, const std::string& key) {
     const std::map<std::string, std::string>& headers = req.getHeaders();
     std::map<std::string, std::string>::const_iterator it = headers.find(key);
@@ -127,7 +139,7 @@ void CGI::_freeEnvArray(char** env) {
 
 void CGI::_executeChild() {
     if (dup2(_outputPipe[1], STDOUT_FILENO) == -1) _exit(1);
-    if (dup2(_inputPipe[1], STDIN_FILENO) == -1) _exit(1);
+    if (dup2(_inputPipe[0], STDIN_FILENO) == -1) _exit(1);
     _closePipes();
 
     for (int fd = 3; fd < 1024; fd++) close(fd);
@@ -166,7 +178,7 @@ ssize_t CGI::writeBodyChunk() {
     if (_body.empty()) {
         close(_inputPipe[1]);
         _inputPipe[1] = -1;
-        return -1;
+        return 0;
     }
 
     ssize_t bytes = write(_inputPipe[1], _body.c_str(), _body.size());
@@ -179,7 +191,7 @@ ssize_t CGI::writeBodyChunk() {
     if (_body.empty() || (bytes < 0)) {
         close(_inputPipe[1]);
         _inputPipe[1] = -1;
-        return -1;
+        return 0;
     }
     return bytes;
 }
@@ -228,6 +240,7 @@ void CGI::killCGI() {
         waitpid(_pid, NULL, WNOHANG);
         _pid = -1;
     }
+    _closePipes();
 }
 
 void CGI::parseOutput() {

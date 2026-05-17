@@ -117,9 +117,10 @@ void HttpResponse::handleGet()
             if(!checkPermission(fullPath))
                 return;
             CGI& cgi = _map[_client_fd].cgi;
-            cgi.setScriptPath(fullPath); // /path/to/script.py
-            std::string ext = fullPath.substr(fullPath.find_last_of(".")); // get .extension
-            cgi.setInterpreter(_location->getcgipass()[ext]); // .py -> /usr/bin/python3
+            cgi.reset();
+            cgi.setScriptPath(fullPath);
+            std::string ext = fullPath.substr(fullPath.find_last_of("."));
+            cgi.setInterpreter(_location->getcgipass()[ext]);
             cgi.buildEnvironment(_request, _server, *_location);
             cgi.setTimeout(2);
             
@@ -134,7 +135,8 @@ void HttpResponse::handleGet()
                 ev_in.data.fd = readFd;
                 epoll_ctl(_fdepoll, EPOLL_CTL_ADD, readFd, &ev_in);
                 
-                cgi.writeBodyChunk(); 
+                cgi.writeBodyChunk();
+                close(cgi.getWriteFd());
             } else {
                 _statusCode = 500;
             }
@@ -205,14 +207,14 @@ void HttpResponse::handlePost()
         if (_isCgiFile(fullPath))
         {
             CGI& cgi = _map[_client_fd].cgi;
+            cgi.reset();
             cgi.setScriptPath(fullPath);
             std::string ext = fullPath.substr(fullPath.find_last_of("."));
             cgi.setInterpreter(_location->getcgipass()[ext]);
+            cgi.setBody(_request.getBody());
             cgi.buildEnvironment(_request, _server, *_location);
-            // cgi.setRequestBody(_request.getBodyFilePath());
             cgi.setTimeout(2);
             
-            // --- NEW EPOLL CGI SETUP (WITH WRITE FD) ---
             if (cgi.startCGI()) {
                 _map[_client_fd].is_cgi_running = true;
 
