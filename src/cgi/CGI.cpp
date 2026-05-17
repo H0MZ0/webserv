@@ -33,10 +33,6 @@ CGI::~CGI() {
     killCGI();
 }
 
-void CGI::setScriptPath(const std::string& path) { _scriptPath = path; }
-void CGI::setInterpreter(const std::string& interpreter) { _interpreterPath = interpreter; }
-void CGI::setTimeout(int seconds) { _timeout = seconds; }
-
 void CGI::buildEnvironment(const HttpRequest& req, Server& srv, Location& loc) {
     _envVars.clear();
 
@@ -164,10 +160,6 @@ bool CGI::startCGI() {
     return true;
 }
 
-int CGI::getReadFd() const { return _outputPipe[0]; }
-int CGI::getWriteFd() const { return _inputPipe[1]; }
-pid_t CGI::getPid() const { return _pid; }
-
 ssize_t CGI::writeBodyChunk() {
     if (_inputPipe[1] == -1) return 0;
     
@@ -263,8 +255,3 @@ void CGI::parseOutput() {
             _cgiHeaders[line.substr(0, colon)] = line.substr(colon + 2);
     }
 }
-
-std::string CGI::getOutput() const { return _responseBody; }
-std::string CGI::getRawOutput() const { return _rawOutput; }
-std::map<std::string, std::string> CGI::getHeaders() { return _cgiHeaders; }
-int CGI::getExitStatus() const { return _exitStatus; }

@@ -61,6 +61,17 @@ class CGI {
         std::string getRawOutput() const;
         std::map<std::string, std::string> getHeaders();
         int getExitStatus() const;
+        std::string getOutput() const { return _responseBody; }
+        std::string getRawOutput() const { return _rawOutput; }
+        std::map<std::string, std::string> getHeaders() { return _cgiHeaders; }
+        int getExitStatus() const { return _exitStatus; }
+        int getReadFd() const { return _outputPipe[0]; }
+        int getWriteFd() const { return _inputPipe[1]; }
+        pid_t getPid() const { return _pid; }
+        void setScriptPath(const std::string& path) { _scriptPath = path; }
+        void setInterpreter(const std::string& interpreter) { _interpreterPath = interpreter; }
+        void setTimeout(int seconds) { _timeout = seconds; }
+
 };
 
 #endif

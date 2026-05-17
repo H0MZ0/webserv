@@ -4,13 +4,12 @@
 #include <iomanip>
 #include <ctime>
 
-// ─── Session ID generation ───────────────────────────────────────────────────
-
 static std::string generateId() {
     std::ifstream urandom("/dev/urandom", std::ios::binary);
     std::ostringstream oss;
     
-    if (urandom) {
+    if (urandom) 
+    {
         char buf[16];
         urandom.read(buf, 16);
         if (urandom.gcount() == 16) {
@@ -24,10 +23,9 @@ static std::string generateId() {
     return ""; 
 }
 
-// ─── Public API ─────────────────────────────────────────────────────────────
-
 std::string Session::startSession(const HttpRequest& req) {
-    if (_lifetime == 0) _lifetime = 3600;
+    if (_lifetime == 0)
+        _lifetime = 3600;
 
     std::string id = extractSessionId(req);
     if (!id.empty() && exists(id))
@@ -73,7 +71,8 @@ void Session::set(const std::string& id, const std::string& key, const std::stri
 
 std::string Session::get(const std::string& id, const std::string& key) const {
     std::map<std::string, std::map<std::string,std::string> >::const_iterator it = _sessions.find(id);
-    if (it == _sessions.end()) return "";
+    if (it == _sessions.end())
+        return "";
     std::map<std::string,std::string>::const_iterator jt = it->second.find(key);
     return jt != it->second.end() ? jt->second : "";
 }
@@ -85,7 +84,8 @@ void Session::destroy(const std::string& id) {
 
 bool Session::exists(const std::string& id) const {
     std::map<std::string, time_t>::const_iterator it = _expiry.find(id);
-    if (it == _expiry.end()) return false;
+    if (it == _expiry.end())
+        return false;
     return std::time(NULL) < it->second;
 }
 
@@ -93,11 +93,12 @@ void Session::cleanup() {
     time_t now = std::time(NULL);
     std::map<std::string, time_t>::iterator it = _expiry.begin();
     while (it != _expiry.end()) {
-        if (now >= it->second) {
+        if (now >= it->second)
+        {
             _sessions.erase(it->first);
             _expiry.erase(it++);
-        } else {
-            ++it;
         }
+        else
+            ++it;
     }
 }
