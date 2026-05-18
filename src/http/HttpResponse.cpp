@@ -200,6 +200,16 @@ void HttpResponse::handlePost()
         return;
     }
 
+    
+    std::ifstream ofs (_request.getBodyFilePath().c_str(), std::ios::in);
+    if (!ofs.is_open())    {
+        _statusCode = 500;
+        return;
+    }
+    std::string queryString;
+    std::getline(ofs, queryString);
+    ofs.close();
+
     // ── CGI path ────────────────────────────────────────────────────────────
     if (_location != NULL && !_location->getcgipass().empty())
     {
@@ -211,7 +221,7 @@ void HttpResponse::handlePost()
             cgi.setScriptPath(fullPath);
             std::string ext = fullPath.substr(fullPath.find_last_of("."));
             cgi.setInterpreter(_location->getcgipass()[ext]);
-            cgi.setBody(_request.getBody());
+            cgi.setBody(queryString);
             cgi.buildEnvironment(_request, _server, *_location);
             cgi.setTimeout(2);
             
