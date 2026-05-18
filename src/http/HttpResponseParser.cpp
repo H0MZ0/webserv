@@ -70,7 +70,7 @@ bool HttpResponse::_isCgiFile(const std::string& path)
     if (pos == std::string::npos) return false;
     
     std::string ext = path.substr(pos);
-    return (ext == ".py" || ext == ".sh" || ext == ".php" || ext == ".cgi");
+    return (ext == ".py" || ext == ".php");
 }
 
 void HttpResponse::readfile(std::string& path)

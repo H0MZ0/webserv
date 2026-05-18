@@ -35,7 +35,7 @@ static std::string _toHttpEnvKey(const std::string& headerName) {
     return result;
 }
 
-CGI::CGI() : _pid(-1), _exitStatus(-1), _timeout(1), _startTime(0) {
+CGI::CGI() :  _pid(-1), _exitStatus(-1), _timeout(1), _startTime(0) {
     _inputPipe[0] = _inputPipe[1] = -1;
     _outputPipe[0] = _outputPipe[1] = -1;
 }
@@ -137,21 +137,54 @@ void CGI::_freeEnvArray(char** env) {
     }
 }
 
-void CGI::_executeChild() {
-    if (dup2(_outputPipe[1], STDOUT_FILENO) == -1) _exit(1);
-    if (dup2(_inputPipe[0], STDIN_FILENO) == -1) _exit(1);
+void CGI::_executeChild()
+{
+    if (dup2(_outputPipe[1], STDOUT_FILENO) == -1)
+        _exit(1);
+    if (dup2(_inputPipe[0], STDIN_FILENO) == -1)
+        _exit(1);
     _closePipes();
 
-    for (int fd = 3; fd < 1024; fd++) close(fd);
+    for (int fd = 3; fd < 1024; fd++)
+        close(fd);
 
+    char realScriptPath[PATH_MAX];
+
+    if (realpath(_scriptPath.c_str(), realScriptPath) == NULL)
+        _exit(1);
+
+    // Important for php-cgi
+    _envVars["SCRIPT_FILENAME"] = realScriptPath;
+    _envVars["PATH_TRANSLATED"] = realScriptPath;
+
+    // Create env AFTER modifying _envVars
     char** env = _envToArray();
-    char* const args[] = {const_cast<char*>(_interpreterPath.c_str()), const_cast<char*>(_scriptPath.c_str()), NULL};
+
+    std::string scriptDir =
+    _scriptPath.substr(0, _scriptPath.find_last_of('/'));
+    if (chdir(scriptDir.c_str()) == -1)
+    {
+        _freeEnvArray(env);
+        _exit(1);
+    }
+    char* const args[] = {
+        const_cast<char*>(_interpreterPath.c_str()),
+        realScriptPath,
+        NULL
+    };
+
     execve(_interpreterPath.c_str(), args, env);
 
-    std::string errorResponse = "Status: 500 Internal Server Error\r\nContent-Type: text/plain\r\n\r\nCGI Execution Failed: Invalid interpreter or script.\n";
-    write(STDOUT_FILENO, errorResponse.c_str(), errorResponse.size());
-
     _freeEnvArray(env);
+
+    const char* errorResponse =
+        "Status: 500 Internal Server Error\r\n"
+        "Content-Type: text/plain\r\n"
+        "\r\n"
+        "CGI Execution Failed\n";
+
+    write(STDOUT_FILENO, errorResponse, strlen(errorResponse));
+
     _exit(1);
 }
 

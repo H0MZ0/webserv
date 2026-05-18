@@ -23,6 +23,7 @@ print("<h3>Environment Variables:</h3>")
 print("<ul>")
 for key, value in os.environ.items():
     print(f"<li><strong>{key}:</strong> {value}</li>")
+print(f"<li><strong>Current Working Directory:</strong> {os.getcwd()}</li>")
 print("</ul>")
 
 print("</body></html>")
