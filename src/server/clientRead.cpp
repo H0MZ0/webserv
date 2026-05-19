@@ -32,7 +32,10 @@ Server* pickServerByHost(const std::vector<Server*>& candidates, const HttpReque
             for (size_t j = 0; j < names.size(); ++j)
             {
                 if (names[j] == cleanedHost)
+                {
+                    std::cout << "000orrect" << std::endl;
                     return candidates[i];
+                }
             }
         }
     }
@@ -44,8 +47,11 @@ void setMapResponse(std::map<int, ClientInfo>& map, int fd, int fdepoll, std::ma
 {
     ClientInfo& client = map[fd];
 
-    client.selected = pickServerByHost(client.candidates, client.req);
-    client.req.setServerConfig(client.selected);
+    if(!client.selected)
+    {
+        client.selected = pickServerByHost(client.candidates, client.req);
+        client.req.setServerConfig(client.selected);
+    }
 
     std::string seassionID = g_sessionManager.startSession(client.req);
     std::string cookieStr = g_sessionManager.buildSetCookieHeader(seassionID);
@@ -76,6 +82,11 @@ void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd, std::
     {
         std::string chunk(buffer, bytes_read);
         map[fd].req.feed(chunk);// why is this bool 
+        if(map[fd].req.headercomplete())
+        {
+            map[fd].selected = pickServerByHost(map[fd].candidates, map[fd].req);
+            map[fd].req.setServerConfig(map[fd].selected);
+        }
         if (map[fd].req.isFinished())
         {
             logSuccess("Finished reading incoming info for user: " + intToString(fd));

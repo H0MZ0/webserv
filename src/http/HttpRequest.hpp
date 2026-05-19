@@ -85,6 +85,9 @@ class HttpRequest {
         void  setError()                             { _state = ERROR; }
         size_t getContentLength()              const { return _contentLength; }
         void setHeader(const std::string& key, const std::string& value);
+        bool headercomplete()                    const{return _state == BODY ||  _state == CHUNKED_BODY
+                                                        || _state == DONE || _state == ERROR 
+                                                        || _state == MULTIPART_HEADER; }
 };
 
 std::string toLower(std::string s);

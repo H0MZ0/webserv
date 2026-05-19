@@ -55,7 +55,7 @@ void handleNewConnection(std::map<int, ClientInfo>& map, int fdepoll, int fd, co
         client.candidates = candidates;
         client.selected = NULL;
         client.cltime = time(0);
-        client.req.setServerConfig(candidates[0]);
+        // client.req.setServerConfig(candidates[0]);
         map[client_fd] = client;
     }
 }
