@@ -161,25 +161,26 @@ void CGI::_executeChild()
 
     _closePipes();
 
-    char realScriptPath[PATH_MAX];
+    std::string scriptDir = ".";
+    std::string scriptName = _scriptPath;
+    size_t lastSlash = _scriptPath.find_last_of('/');
+    if (lastSlash != std::string::npos) {
+        scriptDir = _scriptPath.substr(0, lastSlash);
+        scriptName = _scriptPath.substr(lastSlash + 1);
+    }
 
-    if (realpath(_scriptPath.c_str(), realScriptPath) == NULL)
-        _exit(1);
-
-    _envVars["SCRIPT_FILENAME"] = realScriptPath;
+    _envVars["SCRIPT_FILENAME"] = scriptName;
     char** env = _envToArray();
-
-    std::string scriptDir =
-    _scriptPath.substr(0, _scriptPath.find_last_of('/'));
 
     if (chdir(scriptDir.c_str()) == -1)
     {
         _freeEnvArray(env);
         _exit(1);
     }
+
     char* const args[] = {
         const_cast<char*>(_interpreterPath.c_str()),
-        realScriptPath,
+        const_cast<char*>(scriptName.c_str()),
         NULL
     };
 
