@@ -44,10 +44,7 @@ CGI::CGI() :  _pid(-1), _exitStatus(-1), _timeout(1), _startTime(0) {
     _outputPipe[0] = _outputPipe[1] = -1;
 }
 
-CGI::~CGI() {
-    _closePipes();
-    killCGI();
-}
+CGI::~CGI() { killCGI(); }
 
 void CGI::buildEnvironment(const HttpRequest& req, Server& srv, Location& loc) {
     _envVars.clear();
@@ -151,14 +148,10 @@ void CGI::_freeEnvArray(char** env) {
 
 void CGI::_executeChild()
 {
-    if (dup2(_outputPipe[1], STDOUT_FILENO) == -1)
-        _exit(1);
+    if (dup2(_outputPipe[1], STDOUT_FILENO) == -1) _exit(1);
 
     if (_inputPipe[0] != -1)
-    {
-        if (dup2(_inputPipe[0], STDIN_FILENO) == -1)
-            _exit(1);
-    }
+        if (dup2(_inputPipe[0], STDIN_FILENO) == -1) _exit(1);
 
     int devNull = open("/dev/null", O_WRONLY);
     if (devNull != -1) {
@@ -168,21 +161,17 @@ void CGI::_executeChild()
 
     _closePipes();
 
-    for (int fd = 3; fd < 1024; fd++)
-        close(fd);
-
     char realScriptPath[PATH_MAX];
 
     if (realpath(_scriptPath.c_str(), realScriptPath) == NULL)
         _exit(1);
 
     _envVars["SCRIPT_FILENAME"] = realScriptPath;
-    _envVars["PATH_TRANSLATED"] = realScriptPath;
-
     char** env = _envToArray();
 
     std::string scriptDir =
     _scriptPath.substr(0, _scriptPath.find_last_of('/'));
+
     if (chdir(scriptDir.c_str()) == -1)
     {
         _freeEnvArray(env);
@@ -195,7 +184,6 @@ void CGI::_executeChild()
     };
 
     execve(_interpreterPath.c_str(), args, env);
-
     _freeEnvArray(env);
 
     const char* errorResponse =
@@ -219,7 +207,10 @@ bool CGI::startCGI()
     _setupPipes();
     _startTime = time(NULL);
     _pid = fork();
-    if (_pid == -1) return false;
+    if (_pid == -1){
+        _closePipes();
+        return false;
+    }
     if (_pid == 0) _executeChild();
     if (_inputPipe[0] != -1)
     {
@@ -299,7 +290,7 @@ bool CGI::checkTimeout() {
 void CGI::killCGI() {
     if (_pid > 0) {
         kill(_pid, SIGKILL);
-        waitpid(_pid, NULL, WNOHANG);
+        waitpid(_pid, NULL, 0);
         _pid = -1;
     }
     _closePipes();
