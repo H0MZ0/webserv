@@ -23,6 +23,7 @@ class CGI {
         std::map<std::string, std::string> _cgiHeaders;
         std::string _responseBody;
         time_t _startTime;
+        bool _hasRequestBody;
 
         CGI(const CGI& other);
         CGI& operator=(const CGI& other);
@@ -62,7 +63,8 @@ class CGI {
         void setTimeout(int seconds) { _timeout = seconds; }
         void reset();
         void setBody(const std::string& body) { _body = body; }
-
+        void setHasRequestBody(bool hasBody) { _hasRequestBody = hasBody; }
+        bool getHasRequestBody() const { return _hasRequestBody; }
 };
 
 #endif

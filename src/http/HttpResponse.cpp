@@ -93,6 +93,20 @@ bool HttpResponse::checkPermission(const std::string& path)
         return false;
     }
 
+    struct stat fileInfo;
+
+    if (stat(path.c_str(), &fileInfo) != 0)
+    {
+        _statusCode = 404;
+        return false;
+    }
+
+    if (fileInfo.st_size == 0)
+    {
+        _statusCode = 502;
+        return false;
+    }
+
     if (access(path.c_str(), X_OK) != 0)
     {
         _statusCode = 403;
@@ -118,6 +132,7 @@ void HttpResponse::handleGet()
                 return;
             CGI& cgi = _map[_client_fd].cgi;
             cgi.reset();
+            cgi.setHasRequestBody(false);
             cgi.setScriptPath(fullPath);
             std::string ext = fullPath.substr(fullPath.find_last_of("."));
             cgi.setInterpreter(_location->getcgipass()[ext]);
@@ -201,13 +216,14 @@ void HttpResponse::handlePost()
     }
 
     
-    std::ifstream ofs (_request.getBodyFilePath().c_str(), std::ios::in);
+    std::ifstream ofs (_request.getBodyFilePath().c_str(), std::ios::in | std::ios::binary);
     if (!ofs.is_open())    {
         _statusCode = 500;
         return;
     }
-    std::string queryString;
-    std::getline(ofs, queryString);
+    std::ostringstream bodyStream;
+    bodyStream << ofs.rdbuf();
+    std::string queryString = bodyStream.str();
     ofs.close();
 
     // ── CGI path ────────────────────────────────────────────────────────────
@@ -216,8 +232,11 @@ void HttpResponse::handlePost()
         std::string fullPath = _buildFullPath();
         if (_isCgiFile(fullPath))
         {
+            if(!checkPermission(fullPath))
+                return;
             CGI& cgi = _map[_client_fd].cgi;
             cgi.reset();
+            cgi.setHasRequestBody(true);
             cgi.setScriptPath(fullPath);
             std::string ext = fullPath.substr(fullPath.find_last_of("."));
             cgi.setInterpreter(_location->getcgipass()[ext]);

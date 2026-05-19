@@ -2,6 +2,8 @@
 <?php
 header("Content-Type: text/html");
 
+$body = file_get_contents("php://input");
+
 $current_dir = getcwd();
 ?>
 
@@ -24,9 +26,6 @@ echo htmlspecialchars($raw_post_data);
 ?>
     </pre>
 
-    <h3>Received GET Data (Query String):</h3>
-    <pre><?php echo htmlspecialchars($_SERVER['QUERY_STRING'] ?? ''); ?></pre>
-
     <h3>Environment Variables</h3>
     <table border="1">
         <tr><th>Key</th><th>Value</th></tr>
@@ -42,5 +41,8 @@ echo htmlspecialchars($raw_post_data);
         }
         ?>
     </table>
+    
+    <!-- <h3>Body:</h3>
+    <pre><?php echo htmlspecialchars($body); ?></pre> -->
 </body>
 </html>

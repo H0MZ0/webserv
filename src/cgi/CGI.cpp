@@ -8,8 +8,12 @@ void CGI::reset()
     _responseBody.clear();
     _cgiHeaders.clear();
 
-    _outputPipe[0] = -1;
+    _inputPipe[0] = -1;
     _inputPipe[1] = -1;
+
+    _outputPipe[0] = -1;
+    _outputPipe[1] = -1;
+
     _pid = -1;
 }
 
@@ -102,12 +106,20 @@ void CGI::addEnvVar(const std::string& key, const std::string& value) {
     _envVars[key] = value;
 }
 
-void CGI::_setupPipes() {
-    if (pipe(_inputPipe) == -1 || pipe(_outputPipe) == -1) {
-        throw std::runtime_error("Failed to create CGI pipes");
+void CGI::_setupPipes()
+{
+    if (getHasRequestBody())
+    {
+        if (pipe(_inputPipe) == -1)
+            throw std::runtime_error("Failed to create CGI input pipe");
+
+        fcntl(_inputPipe[1], F_SETFL, O_NONBLOCK);
     }
+
+    if (pipe(_outputPipe) == -1)
+        throw std::runtime_error("Failed to create CGI output pipe");
+
     fcntl(_outputPipe[0], F_SETFL, O_NONBLOCK);
-    fcntl(_inputPipe[1],  F_SETFL, O_NONBLOCK);
 }
 
 void CGI::_closePipes() {
@@ -141,8 +153,19 @@ void CGI::_executeChild()
 {
     if (dup2(_outputPipe[1], STDOUT_FILENO) == -1)
         _exit(1);
-    if (dup2(_inputPipe[0], STDIN_FILENO) == -1)
-        _exit(1);
+
+    if (_inputPipe[0] != -1)
+    {
+        if (dup2(_inputPipe[0], STDIN_FILENO) == -1)
+            _exit(1);
+    }
+
+    int devNull = open("/dev/null", O_WRONLY);
+    if (devNull != -1) {
+        dup2(devNull, STDERR_FILENO);
+        close(devNull);
+    }
+
     _closePipes();
 
     for (int fd = 3; fd < 1024; fd++)
@@ -153,11 +176,9 @@ void CGI::_executeChild()
     if (realpath(_scriptPath.c_str(), realScriptPath) == NULL)
         _exit(1);
 
-    // Important for php-cgi
     _envVars["SCRIPT_FILENAME"] = realScriptPath;
     _envVars["PATH_TRANSLATED"] = realScriptPath;
 
-    // Create env AFTER modifying _envVars
     char** env = _envToArray();
 
     std::string scriptDir =
@@ -188,7 +209,8 @@ void CGI::_executeChild()
     _exit(1);
 }
 
-bool CGI::startCGI() {
+bool CGI::startCGI()
+{
     if (_scriptPath.empty() || _interpreterPath.empty()) return false;
     _rawOutput.clear();
     _responseBody.clear();
@@ -199,16 +221,21 @@ bool CGI::startCGI() {
     _pid = fork();
     if (_pid == -1) return false;
     if (_pid == 0) _executeChild();
-    
-    close(_inputPipe[0]); _inputPipe[0] = -1;
-    close(_outputPipe[1]); _outputPipe[1] = -1;
+    if (_inputPipe[0] != -1)
+    {
+        close(_inputPipe[0]);
+        _inputPipe[0] = -1;
+    }
+    close(_outputPipe[1]);
+    _outputPipe[1] = -1;
     return true;
 }
 
-ssize_t CGI::writeBodyChunk() {
+ssize_t CGI::writeBodyChunk()
+{
     if (_inputPipe[1] == -1) return 0;
-    
-    if (_body.empty()) {
+    if (_body.empty())
+    {
         close(_inputPipe[1]);
         _inputPipe[1] = -1;
         return 0;
@@ -217,14 +244,16 @@ ssize_t CGI::writeBodyChunk() {
     ssize_t bytes = write(_inputPipe[1], _body.c_str(), _body.size());
     if (bytes > 0) {
         _body.erase(0, bytes);
-    } else if (bytes < 0) {
-        return 0;
-    }
-    
-    if (_body.empty() || (bytes < 0)) {
+    } else if (bytes <= 0) {
         close(_inputPipe[1]);
         _inputPipe[1] = -1;
-        return 0;
+        return -1;
+    }
+
+    if (_body.empty())
+    {
+        close(_inputPipe[1]);
+        _inputPipe[1] = -1;
     }
     return bytes;
 }
