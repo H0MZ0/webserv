@@ -200,7 +200,7 @@ void CGI::_executeChild()
         "\r\n"
         "CGI Execution Failed\n";
 
-    write(STDOUT_FILENO, errorResponse, strlen(errorResponse));
+    write(STDOUT_FILENO, errorResponse, sizeof(errorResponse) - 1);
 
     _exit(1);
 }
