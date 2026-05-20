@@ -231,7 +231,7 @@ void HttpRequest::_handleRequestLine(const std::string& line)
 
 void HttpRequest::_parse() 
 {
-    while (_state != DONE && _state != ERROR) 
+    while (_state != DONE && _state != ERROR && _state != WAITING_FOR_CONFIG) 
     {
         if (_state == REQUEST_LINE || _state == HEADERS) 
         {
@@ -257,76 +257,18 @@ void HttpRequest::_parse()
                 if (line.empty()) 
                 {
                     // ── end of headers ──────────────────────────────────
-                    if (_httpversion == "HTTP/1.1" && _headers.find("host") == _headers.end()) 
+                    if (_httpversion == "HTTP/1.1" && _headers.find("host") == _headers.end())
                     {
                         _state = ERROR; 
                         _statusCode = 400;
                     } 
-                    else if (_headers.count("transfer-encoding") 
-                             && toLower(_headers["transfer-encoding"]) == "chunked")
+                    else
                     {
-                        _chunked = true;
-                        if (!_openBodyFile())
-                            break;
-                        _state = CHUNKED_BODY;
-                    }
-                    else if (_headers.count("content-length")) 
-                    {
-                        _contentLength = std::strtoul(_headers["content-length"].c_str(), NULL, 10);
-                        if (_getMaxBodySize() > 0 && _contentLength > _getMaxBodySize())
-                        {
-                            _statusCode = 413;
-                            _state      = ERROR;
-                            break;
-                        }
-                        if (_contentLength == 0)
-                        {
-                            _state = DONE;
-                            break;
-                        }
-
-                        // ── Detect multipart/form-data ──────────────────
-                        if (_headers.count("content-type"))
-                        {
-                            std::string ct = _headers["content-type"];
-                            if (ct.find("multipart/form-data") != std::string::npos)
-                            {
-                                size_t bPos = ct.find("boundary=");
-                                if (bPos != std::string::npos)
-                                {
-                                    _isMultipart = true;
-                                    _multipartBoundary = ct.substr(bPos + 9);
-                                    // Boundary value may be quoted or have trailing whitespace
-                                    if (!_multipartBoundary.empty() && _multipartBoundary[0] == '"')
-                                    {
-                                        _multipartBoundary.erase(0, 1);
-                                        size_t q = _multipartBoundary.find('"');
-                                        if (q != std::string::npos)
-                                            _multipartBoundary.erase(q);
-                                    }
-                                    // Transition: parse the multipart preamble first
-                                    _state = MULTIPART_HEADER;
-                                    continue;
-                                }
-                            }
-                        }
-
-                        // Non-multipart: stream raw body directly
-                        if (!_openBodyFile())
-                            break;
-                        _state = BODY;
-                    } 
-                    else if (_method == "POST") 
-                    {
-                        _state = ERROR; 
-                        _statusCode = 400;
-                    } 
-                    else 
-                    {
-                        _state = DONE;
+                        _state = WAITING_FOR_CONFIG;
+                        return; // return back to allow config assignment
                     }
                 } 
-                else 
+                else
                 {
                     _handleHeader(line);
                 }
@@ -546,3 +488,80 @@ size_t HttpRequest::_getMaxBodySize() const
 
     return _serverConfig->getmaxBody();
 }
+void HttpRequest::_prepareBodySetup()
+{
+    if (_headers.count("transfer-encoding") 
+        && toLower(_headers["transfer-encoding"]) == "chunked")
+    {
+        _chunked = true;
+        if (!_openBodyFile())
+            return;
+        _state = CHUNKED_BODY;
+    }
+    else if (_headers.count("content-length")) 
+    {
+        _contentLength = std::strtoul(_headers["content-length"].c_str(), NULL, 10);
+        if (_getMaxBodySize() > 0 && _contentLength > _getMaxBodySize())
+        {
+            _statusCode = 413;
+            _state      = ERROR;
+            return;
+        }
+        if (_contentLength == 0)
+        {
+            _state = DONE;
+            return;
+        }
+
+        // ── Detect multipart/form-data ─────────────────
+        if (_headers.count("content-type"))
+        {
+            std::string ct = _headers["content-type"];
+            if (ct.find("multipart/form-data") != std::string::npos)
+            {
+                size_t bPos = ct.find("boundary=");
+                if (bPos != std::string::npos)
+                {
+                    _isMultipart = true;
+                    _multipartBoundary = ct.substr(bPos + 9);
+                    // Boundary value may be quoted or have trailing whitespace
+                    if (!_multipartBoundary.empty() && _multipartBoundary[0] == '"')
+                    {
+                        _multipartBoundary.erase(0, 1);
+                        size_t q = _multipartBoundary.find('"');
+                        if (q != std::string::npos)
+                            _multipartBoundary.erase(q);
+                    }
+                    // Transition: parse the multipart preamble first
+                    _state = MULTIPART_HEADER;
+                    return;
+                }
+            }
+        }
+
+        // Non-multipart: stream raw body directly
+        if (!_openBodyFile())
+            return;
+        _state = BODY;
+    } 
+    else if (_method == "POST") 
+    {
+        _state = ERROR; 
+        _statusCode = 400;
+    } 
+    else 
+    {
+        _state = DONE;
+    }
+}
+
+void HttpRequest::setServerConfig(Server* server) 
+{ 
+    _serverConfig = server; 
+    if (_state == WAITING_FOR_CONFIG) {
+        _prepareBodySetup();
+        if (_state != ERROR && _state != WAITING_FOR_CONFIG)
+            _parse(); // resume parsing
+    }
+}
+

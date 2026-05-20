@@ -36,7 +36,7 @@ class HttpRequest {
         size_t      _epilogueLength;     // bytes of closing boundary to skip
 
         enum State {
-            REQUEST_LINE, HEADERS, MULTIPART_HEADER,
+            REQUEST_LINE, HEADERS, WAITING_FOR_CONFIG, MULTIPART_HEADER,
             BODY, CHUNKED_BODY, DONE, ERROR
         } _state;
 
@@ -45,6 +45,7 @@ class HttpRequest {
         void _parse();
         void _handleRequestLine(const std::string& line);
         void _handleHeader(const std::string& line);
+        void _prepareBodySetup();
         void _parseChunkedBody();
         void _parseMultipartHeader();
         bool _openBodyFile();           // opens .tmp_body_<ptr>.bin in upload dir
@@ -67,7 +68,7 @@ class HttpRequest {
 
         bool feed(const std::string &data); 
         
-        void setServerConfig(Server* server) { _serverConfig = server; }
+        void setServerConfig(Server* server);
 
         const std::string& getMethod()         const { return _method; }
         const std::string& getUri()            const { return _uri; }
@@ -85,8 +86,8 @@ class HttpRequest {
         void  setError()                             { _state = ERROR; }
         size_t getContentLength()              const { return _contentLength; }
         void setHeader(const std::string& key, const std::string& value);
-        bool headercomplete()                    const{return _state == BODY ||  _state == CHUNKED_BODY
-                                                        || _state == DONE || _state == ERROR 
+        bool headercomplete()                    const{return _state == WAITING_FOR_CONFIG || _state == BODY ||  _state == CHUNKED_BODY
+                                                        || _state == DONE || _state == ERROR
                                                         || _state == MULTIPART_HEADER; }
 };
 

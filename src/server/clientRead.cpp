@@ -81,8 +81,8 @@ void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd, std::
     if (bytes_read > 0)
     {
         std::string chunk(buffer, bytes_read);
-        map[fd].req.feed(chunk);// why is this bool 
-        if(map[fd].req.headercomplete())
+        map[fd].req.feed(chunk);
+        if(map[fd].req.headercomplete() && !map[fd].selected)
         {
             map[fd].selected = pickServerByHost(map[fd].candidates, map[fd].req);
             map[fd].req.setServerConfig(map[fd].selected);
