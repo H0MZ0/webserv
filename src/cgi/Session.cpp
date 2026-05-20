@@ -69,18 +69,6 @@ void Session::set(const std::string& id, const std::string& key, const std::stri
     _expiry[id] = std::time(NULL) + _lifetime;   
 }
 
-std::string Session::get(const std::string& id, const std::string& key) const {
-    std::map<std::string, std::map<std::string,std::string> >::const_iterator it = _sessions.find(id);
-    if (it == _sessions.end())
-        return "";
-    std::map<std::string,std::string>::const_iterator jt = it->second.find(key);
-    return jt != it->second.end() ? jt->second : "";
-}
-
-void Session::destroy(const std::string& id) {
-    _sessions.erase(id);
-    _expiry.erase(id);
-}
 
 bool Session::exists(const std::string& id) const {
     std::map<std::string, time_t>::const_iterator it = _expiry.find(id);
