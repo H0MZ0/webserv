@@ -223,7 +223,7 @@ void HttpResponse::handlePost()
     }
     std::ostringstream bodyStream;
     bodyStream << ofs.rdbuf();
-    std::string queryString = bodyStream.str();
+    std::string body = bodyStream.str();
     ofs.close();
 
     // ── CGI path ────────────────────────────────────────────────────────────
@@ -240,7 +240,7 @@ void HttpResponse::handlePost()
             cgi.setScriptPath(fullPath);
             std::string ext = fullPath.substr(fullPath.find_last_of("."));
             cgi.setInterpreter(_location->getcgipass()[ext]);
-            cgi.setBody(queryString);
+            cgi.setBody(body);
             cgi.buildEnvironment(_request, _server, *_location);
             cgi.setTimeout(2);
             

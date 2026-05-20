@@ -28,7 +28,7 @@ class CGI {
         CGI(const CGI& other);
         CGI& operator=(const CGI& other);
 
-        void _setupPipes();
+        bool _setupPipes();
         void _closePipes();
         void _executeChild();
         char** _envToArray();

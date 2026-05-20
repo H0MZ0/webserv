@@ -103,20 +103,27 @@ void CGI::addEnvVar(const std::string& key, const std::string& value) {
     _envVars[key] = value;
 }
 
-void CGI::_setupPipes()
+bool CGI::_setupPipes()
 {
     if (getHasRequestBody())
     {
         if (pipe(_inputPipe) == -1)
-            throw std::runtime_error("Failed to create CGI input pipe");
+            return false;
 
         fcntl(_inputPipe[1], F_SETFL, O_NONBLOCK);
     }
 
     if (pipe(_outputPipe) == -1)
-        throw std::runtime_error("Failed to create CGI output pipe");
-
+    {
+        if (getHasRequestBody())
+        {
+            close(_inputPipe[0]);
+            close(_inputPipe[1]);
+        }
+        return false;
+    }
     fcntl(_outputPipe[0], F_SETFL, O_NONBLOCK);
+    return true;
 }
 
 void CGI::_closePipes() {
@@ -205,7 +212,7 @@ bool CGI::startCGI()
     _responseBody.clear();
     _cgiHeaders.clear();
     _exitStatus = -1;
-    _setupPipes();
+    if (!_setupPipes()) return false;
     _startTime = time(NULL);
     _pid = fork();
     if (_pid == -1){
