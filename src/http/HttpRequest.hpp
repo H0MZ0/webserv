@@ -9,8 +9,8 @@
 #include <algorithm> 
 #include <ctime>
 #include <fcntl.h>
-#include <fstream>   // needed for std::ofstream body streaming
-#include <cstdio>    // needed for std::remove / std::rename
+#include <fstream>   
+#include <cstdio>    
 
 class Server;
 
@@ -22,18 +22,18 @@ class HttpRequest {
         std::string _path, _queryString;
         std::map<std::string, std::string> _headers;
         size_t      _contentLength;
-        size_t      _bodyBytesWritten;   // tracks payload bytes written to disk
+        size_t      _bodyBytesWritten;   
         int         _statusCode;
         bool        _chunked;
 
-        std::string   _bodyFilePath;     // path of the temp file on disk
-        std::ofstream _bodyFile;         // open only while receiving the body
+        std::string   _bodyFilePath;     
+        std::ofstream _bodyFile;         
 
         bool        _isMultipart;
-        std::string _multipartBoundary;  // the raw boundary value (without --)
-        std::string _uploadFilename;     // filename extracted from multipart headers
-        size_t      _bodyDataLength;     // pure payload bytes to write (excludes envelope)
-        size_t      _epilogueLength;     // bytes of closing boundary to skip
+        std::string _multipartBoundary;  
+        std::string _uploadFilename;     
+        size_t      _bodyDataLength;     
+        size_t      _epilogueLength;     
 
         enum State {
             REQUEST_LINE, HEADERS, WAITING_FOR_CONFIG, MULTIPART_HEADER,
@@ -48,8 +48,8 @@ class HttpRequest {
         void _prepareBodySetup();
         void _parseChunkedBody();
         void _parseMultipartHeader();
-        bool _openBodyFile();           // opens .tmp_body_<ptr>.bin in upload dir
-        void _abortBodyFile();          // closes + removes the temp file
+        bool _openBodyFile();           
+        void _abortBodyFile();         
         std::string _getUploadDir() const;
         std::string _decodePercent(std::string uri);
         size_t _getMaxBodySize() const;
@@ -63,7 +63,6 @@ class HttpRequest {
         HttpRequest(const HttpRequest& other);
         HttpRequest& operator=(const HttpRequest& other);
 
-        // Destructor: ensure the temp file is cleaned up if parsing fails mid-way
         ~HttpRequest() { _abortBodyFile(); }
 
         bool feed(const std::string &data); 

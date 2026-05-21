@@ -208,14 +208,12 @@ void HttpResponse::handleGet()
 
 void HttpResponse::handlePost()
 {
-    // The body size is guaranteed by HttpRequest (413 is set there before DONE).
     if (_server.getmaxBody() > 0 && _request.getContentLength() > _server.getmaxBody())
     {
         _statusCode = 413;
         return;
     }
 
-    
     std::ifstream ofs (_request.getBodyFilePath().c_str(), std::ios::in | std::ios::binary);
     if (!ofs.is_open())    {
         _statusCode = 500;
@@ -226,7 +224,6 @@ void HttpResponse::handlePost()
     std::string body = bodyStream.str();
     ofs.close();
 
-    // ── CGI path ────────────────────────────────────────────────────────────
     if (_location != NULL && !_location->getcgipass().empty())
     {
         std::string fullPath = _buildFullPath();
@@ -270,19 +267,15 @@ void HttpResponse::handlePost()
         }
     }
 
-    // ── Determine upload directory ───────────────────────────────────────────
     std::string uploadDir;
     if (_location != NULL && !_location->getuploadstore().empty())
         uploadDir = _location->getuploadstore();
     else
         uploadDir = _server.getroot() + "/uploads";
 
-    // ── Determine filename ──────────────────────────────────────────────────
-    // HttpRequest already extracted the multipart filename during streaming.
     std::string fileName = _request.getUploadFilename();
     if (fileName.empty())
     {
-        // Fallback: derive from URI
         fileName = _request.getPath().substr(_request.getPath().find_last_of("/") + 1);
         if (fileName.empty() || fileName == " ")
             fileName = "uploaded_file.bin";
@@ -345,31 +338,25 @@ void HttpResponse::handleDelete()
 
 std::string HttpResponse::generateFinalResponse()
 {
-    // 1. Ensure the reason phrase (e.g., "OK", "Not Found") is always set
     setreasonPhrase();
 
-    // Force HTTP/1.0 for all responses
     _httpversion = "HTTP/1.0"; 
     
     std::string response = _httpversion + " " + intToString(_statusCode) + " " + _reasonPhrase + "\r\n";
     
-    // Add standard headers
     if (!_contentType.empty())
         response += "Content-Type: " + _contentType + "\r\n";
     if (!_contentLength.empty())
         response += "Content-Length: " + _contentLength + "\r\n";
     
-    // 2. Loop through and add any custom headers (like 'Location' for redirects)
     for (std::map<std::string, std::string>::iterator it = _headers.begin(); it != _headers.end(); ++it) {
         response += it->first + ": " + it->second + "\r\n";
     }
 
-    // HTTP/1.0 requires connections to be closed after the response
     response += "Connection: close\r\n";
     
-    response += "\r\n"; // End of headers
+    response += "\r\n"; 
     
-    // 3. Append the in-memory body (for autoindex, error pages, etc.)
     if (!_body.empty()) {
         response += _body;
     }

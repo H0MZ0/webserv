@@ -86,7 +86,6 @@ void HttpResponse::readfile(std::string& path)
         return;
     } 
     {
-        // For normal files (images, videos), we just save the path and leave the text empty
         struct stat fileStat;
         if (stat(path.c_str(), &fileStat) == 0) 
         {
