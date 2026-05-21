@@ -46,6 +46,7 @@ CGI::CGI() :  _pid(-1), _exitStatus(-1), _timeout(1), _startTime(0) {
 
 CGI::~CGI() { killCGI(); }
 
+
 void CGI::buildEnvironment(const HttpRequest& req, Server& srv, Location& loc) {
     _envVars.clear();
 
@@ -76,9 +77,6 @@ void CGI::buildEnvironment(const HttpRequest& req, Server& srv, Location& loc) {
     _envVars["PATH_INFO"] = path;
 
     std::string docRoot = loc.getroot().empty() ? srv.getroot() : loc.getroot();
-    _envVars["DOCUMENT_ROOT"] = docRoot;
-    _envVars["SCRIPT_NAME"] = path;
-    _envVars["SCRIPT_FILENAME"] = _scriptPath.empty() ? (docRoot + path) : _scriptPath;
 
     std::string contentType = _getHeaderValue(req, "content-type");
     std::string contentLength = _getHeaderValue(req, "content-length");
@@ -88,12 +86,20 @@ void CGI::buildEnvironment(const HttpRequest& req, Server& srv, Location& loc) {
         contentLength = lenStream.str();
     }
 
+    _envVars["SCRIPT_NAME"] = path;
     _envVars["CONTENT_TYPE"] = contentType;
     _envVars["CONTENT_LENGTH"] = contentLength;
-    _envVars["REDIRECT_STATUS"] = "200";
-    _envVars["REMOTE_ADDR"] = "127.0.0.1";
-    _envVars["REMOTE_HOST"] = "127.0.0.1";
 
+    _scriptDir = ".";
+    _scriptName = _scriptPath;
+    size_t lastSlash = _scriptPath.find_last_of('/');
+    if (lastSlash != std::string::npos)
+    {
+        _scriptDir = _scriptPath.substr(0, lastSlash);
+        _scriptName = _scriptPath.substr(lastSlash + 1);
+    }
+    _envVars["SCRIPT_FILENAME"] = _scriptName;
+    _envVars["REDIRECT_STATUS"] = "200";
     const std::map<std::string, std::string>& headers = req.getHeaders();
     for (std::map<std::string, std::string>::const_iterator it = headers.begin(); it != headers.end(); ++it)
         _envVars[_toHttpEnvKey(it->first)] = it->second;
@@ -168,18 +174,9 @@ void CGI::_executeChild()
 
     _closePipes();
 
-    std::string scriptDir = ".";
-    std::string scriptName = _scriptPath;
-    size_t lastSlash = _scriptPath.find_last_of('/');
-    if (lastSlash != std::string::npos) {
-        scriptDir = _scriptPath.substr(0, lastSlash);
-        scriptName = _scriptPath.substr(lastSlash + 1);
-    }
-
-    _envVars["SCRIPT_FILENAME"] = scriptName;
     char** env = _envToArray();
 
-    if (chdir(scriptDir.c_str()) == -1)
+    if (chdir(_scriptDir.c_str()) == -1)
     {
         _freeEnvArray(env);
         _exit(1);
@@ -187,7 +184,7 @@ void CGI::_executeChild()
 
     char* const args[] = {
         const_cast<char*>(_interpreterPath.c_str()),
-        const_cast<char*>(scriptName.c_str()),
+        const_cast<char*>(_scriptName.c_str()),
         NULL
     };
 

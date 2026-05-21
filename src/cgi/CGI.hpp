@@ -14,6 +14,8 @@ class CGI {
         std::string _scriptPath;
         std::string _interpreterPath;
         std::string _body;
+        std::string _scriptDir;
+        std::string _scriptName;
         int _inputPipe[2];
         int _outputPipe[2];
         pid_t _pid;
