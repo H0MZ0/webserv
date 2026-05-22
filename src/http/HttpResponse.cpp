@@ -79,8 +79,11 @@ void HttpResponse::_applyCgiHeaders(const std::map<std::string, std::string>& cg
         }
     }
 
-    if (!hasContentType)
+    if (!hasContentType && _headers.find("Location") == _headers.end()) {
+        _statusCode = 502;
+    } else if (!hasContentType) {
         _contentType = "text/html";
+    }
 
     setContentLength(_body.size());
 }

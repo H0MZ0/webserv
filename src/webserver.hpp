@@ -95,5 +95,7 @@ void cleanupAndExit(std::map<int, ClientInfo>& map, int fdepoll, ListenFdMap& li
 void handleClientWrite(std::map<int, ClientInfo>& map, int fd);
 void closeClient(int fd, std::map<int, ClientInfo>& map);
 void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd, std::map<int, int>& cgiToClient);
+void processCgiEvent(int event_fd, uint32_t event_flags, std::map<int, int>& cgiToClient, std::map<int, ClientInfo>& map, int fdepoll);
+void handleCGITimeout(std::map<int, ClientInfo>::iterator& it, int fdepoll, std::map<int, int>& cgiToClient, std::map<int, ClientInfo>& map);
 
 #endif
