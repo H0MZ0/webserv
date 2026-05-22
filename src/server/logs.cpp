@@ -1,7 +1,6 @@
 #include "../webserver.hpp"
 
 
-// Color codes for clear visual updates
 #define COLOR_RED "\033[1;31m"
 #define COLOR_GREEN "\033[1;32m"
 #define COLOR_YELLOW "\033[1;33m"

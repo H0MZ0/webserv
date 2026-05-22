@@ -15,6 +15,7 @@ class Server
         size_t            max_body;
         std::vector<std::string> index;
         std::vector<Location>    location;
+        bool                     existport;
     public:
         Server();
         int&                      getport();

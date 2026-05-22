@@ -2,18 +2,6 @@
 
 Session g_sessionManager;
 
-std::string stripPort(const std::string& host)
-{
-    size_t colon = host.find(':');
-    if (colon == std::string::npos)
-        return host;
-    return host.substr(0, colon);
-    /*
-    "example.com"        → colon = npos → return "example.com"  ✓
-    "example.com:8080"   → colon = 11   → return "example.com"  ✓
-    */
-}
-
 
 Server* pickServerByHost(const std::vector<Server*>& candidates, const HttpRequest& req)
 {
@@ -22,8 +10,10 @@ Server* pickServerByHost(const std::vector<Server*>& candidates, const HttpReque
 
     std::string cleanedHost;
     if (hostIt != headers.end())
-        cleanedHost = stripPort(hostIt->second);
-    // in http 1.0 i snor obligatoir sending  host with reqeust 
+    {
+        size_t colon = hostIt->second.find(':');
+        cleanedHost = hostIt->second.substr(0, colon);;
+    }
     if (!cleanedHost.empty())
     {
         for (size_t i = 0; i < candidates.size(); ++i)
@@ -32,14 +22,10 @@ Server* pickServerByHost(const std::vector<Server*>& candidates, const HttpReque
             for (size_t j = 0; j < names.size(); ++j)
             {
                 if (names[j] == cleanedHost)
-                {
-                    std::cout << "000orrect" << std::endl;
                     return candidates[i];
-                }
             }
         }
     }
-    logWarning("Host header no match found, defaulting to first server candidate for user request");
     return candidates[0];
 }
 
@@ -55,7 +41,6 @@ void setMapResponse(std::map<int, ClientInfo>& map, int fd, int fdepoll, std::ma
 
     std::string seassionID = g_sessionManager.startSession(client.req);
     std::string cookieStr = g_sessionManager.buildSetCookieHeader(seassionID);
-    // 2. Pass all 6 arguments to HttpResponse
     HttpResponse response(client.req, *client.selected, fd, fdepoll, cgiToClient, map);
     response.setHeader("Set-Cookie", cookieStr);
 
@@ -63,7 +48,6 @@ void setMapResponse(std::map<int, ClientInfo>& map, int fd, int fdepoll, std::ma
     client.body_path = response.getResponseFilePath();
     client.resp_read = 0;
 
-    // 3. Only set EPOLLOUT if CGI is NOT running (epoll handles CGI completion)
     if (!client.is_cgi_running) {
         struct epoll_event ch_ev;
         ch_ev.data.fd = fd;
@@ -89,16 +73,15 @@ void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd, std::
         }
         if (map[fd].req.isFinished())
         {
-            logSuccess("Finished reading incoming info for user: " + intToString(fd));
+            logSuccess("Finished reading incoming info for user");
             setMapResponse(map, fd, fdepoll, cgiToClient);
         }
         else if (map[fd].req.hasError())
         {
-            logError("Issue understanding incoming info for user: " + intToString(fd));
+            logError("Issue understanding incoming info for user");
             setMapResponse(map, fd, fdepoll, cgiToClient);
         }
     }
     else if(bytes_read == 0 || bytes_read == -1)
         closeClient(fd, map);
-    // here need to close fd of client && delete it from map of client
 }

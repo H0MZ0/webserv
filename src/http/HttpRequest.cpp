@@ -110,11 +110,9 @@ bool HttpRequest::_openBodyFile()
 {
     std::string dir = _getUploadDir();
 
-    // Ensure the upload directory exists
     mkdir(dir.c_str(), 0755);
 
     std::ostringstream ss;
-    // random string name for file (based on pointer value )
     ss << dir << "/.tmp_body_" << reinterpret_cast<unsigned long>(this) << ".bin";
     _bodyFilePath = ss.str();
 
@@ -128,7 +126,6 @@ bool HttpRequest::_openBodyFile()
     return true;
 }
 
-// Clean up the temp file (idempotent) 
 
 void HttpRequest::_abortBodyFile()
 {
@@ -249,7 +246,6 @@ void HttpRequest::_parse()
             {
                 if (line.empty()) 
                 {
-                    // End of headers; prepare for body (if any)
                     if (_httpversion == "HTTP/1.1" && _headers.find("host") == _headers.end())
                     {
                         _state = ERROR; 
@@ -258,7 +254,7 @@ void HttpRequest::_parse()
                     else
                     {
                         _state = WAITING_FOR_CONFIG;
-                        return; // return back to allow config assignment
+                        return;
                     }
                 } 
                 else
@@ -316,7 +312,7 @@ void HttpRequest::_parseMultipartHeader()
             _statusCode = 400;
             _state      = ERROR;
         }
-        return; // need more data
+        return;
     }
 
     std::string partHeaders = _internalbuffer.substr(0, hdrEnd);
@@ -422,7 +418,6 @@ void HttpRequest::_prepareBodySetup()
                         if (q != std::string::npos)
                             _multipartBoundary.erase(q);
                     }
-                    // Transition: parse the multipart preamble first
                     _state = MULTIPART_HEADER;
                     return;
                 }
@@ -498,7 +493,6 @@ bool HttpRequest::feed(const std::string &data)
 {
     _internalbuffer += data;
     
-    // reject HTTPS / non-HTTP traffic on first byte
     if (_state == REQUEST_LINE && !_internalbuffer.empty()) 
     {
         if (_internalbuffer[0] < 'A' || _internalbuffer[0] > 'Z') 
@@ -534,7 +528,7 @@ void HttpRequest::setServerConfig(Server* server)
     if (_state == WAITING_FOR_CONFIG) {
         _prepareBodySetup();
         if (_state != ERROR && _state != WAITING_FOR_CONFIG)
-            _parse(); // resume parsing
+            _parse();
     }
 }
 

@@ -2,7 +2,7 @@
 
 void handleCGITimeout(std::map<int, ClientInfo>::iterator& it, int fdepoll, std::map<int, int>& cgiToClient, std::map<int, ClientInfo>& map)
 {
-    logWarning("⏳ CGI Timeout, killing CGI for client ID: " + intToString(it->first));
+    logWarning("⏳ CGI Timeout, killing CGI ");
 
     int readFd = it->second.cgi.getReadFd();
 

@@ -8,10 +8,13 @@ Server::Server()
     serverNames.push_back("");
     max_body = 1048576;
     index.push_back("index.html");
+    existport = false;
 }
 
 void Server::parsPort(std::vector<std::string> &token, size_t &i)
 {
+    if(existport)
+        throw std::runtime_error("Port already defined for this server");
     i++;
     char *tmp = NULL;
     if (i >= token.size())
@@ -25,6 +28,7 @@ void Server::parsPort(std::vector<std::string> &token, size_t &i)
     if (i >= token.size() || token[i] != ";")
         throw std::runtime_error("Expected ';' after port");
     i++;
+    existport = true;
 }
 
 void Server::parsHost(std::vector<std::string> &token, size_t &i)
@@ -139,9 +143,6 @@ void Server::parsMaxBody(std::vector<std::string> &token, size_t &i)
         else
             throw std::runtime_error("Invalid max body size unit");
     }
-    // why 
-    // if (size <= 0 || (static_cast<size_t>(size) * multiplier) > 10485760)
-    //     throw std::runtime_error("Invalid max body size (Limit is 10MB)");
     max_body = size * multiplier;
     i++;
     if (i >= token.size() || token[i] != ";")

@@ -32,8 +32,8 @@ You can then access the server via your browser at `http://localhost:<port>` (de
 - **File Upload & Auto-Indexing:** Enables file uploading to designated directories and directory listing if autoindex is enabled.
 
 ## Resources
-- [RFC 2616 - Hypertext Transfer Protocol -- HTTP/1.1](https://datatracker.ietf.org/doc/html/rfc2616)
-- [RFC 3875 - The Common Gateway Interface (CGI) Version 1.1](https://datatracker.ietf.org/doc/html/rfc3875)
+- [RFC 2616 - Hypertext Transfer Protocol -- HTTP/1.0](https://datatracker.ietf.org/doc/html/rfc1945)
+- [RFC 3875 - The Common Gateway Interface (CGI) Version 1.0](https://datatracker.ietf.org/doc/html/rfc3875)
 - [Beej's Guide to Network Programming](https://beej.us/guide/bgnet/)
 - Linux manual pages for `epoll(7)`, `socket(2)`, `fork(2)`, `execve(2)`.
 

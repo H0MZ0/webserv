@@ -40,7 +40,7 @@ class HttpRequest {
             BODY, CHUNKED_BODY, DONE, ERROR
         } _state;
 
-        static const size_t MAX_HEADER_SIZE = 8192; // 8KB
+        static const size_t MAX_HEADER_SIZE = 8192;
 
         void _parse();
         void _handleRequestLine(const std::string& line);

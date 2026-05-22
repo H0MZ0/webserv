@@ -11,12 +11,8 @@ void sendHeaders(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
         client.resp_read += bytes_sent;
         client.cltime = time(0); 
     }
-    else if (bytes_sent <= 0)// separate the case of line broken and user left quietly
-    {
-        // logError("Failed to send top information (ID: " + intToString(fd) + ")");
-        // logClose("Line broken unexpectedly (ID: " + intToString(fd) + ")");
+    else if (bytes_sent <= 0)
         closeClient(fd, map);
-    }
 }
 
 void sendBodyChunk(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
@@ -26,7 +22,7 @@ void sendBodyChunk(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
         client.file.open(client.body_path.c_str(), std::ios::in | std::ios::binary);
         if (!client.file.is_open())
         {
-            logError("Cannot find the file: " + client.body_path + " (ID: " + intToString(fd) + ")");
+            logError("Cannot find the file: " + client.body_path);
             closeClient(fd, map);
             return;
         }
@@ -47,7 +43,7 @@ void sendBodyChunk(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
         }
         else if (b_sent <= 0)
         {
-            logError("Failed sending piece of the file (ID: " + intToString(fd) + ")");
+            logError("Failed sending piece of the file");
             client.file.close();
             closeClient(fd, map);
         }
@@ -55,7 +51,7 @@ void sendBodyChunk(std::map<int, ClientInfo>& map, int fd, ClientInfo &client)
     else 
     {
         client.file.close();
-        logClose("Task finished. Closing line for user " + intToString(fd));
+        logClose("Task finished. Closing line for user ");
         closeClient(fd, map);
     }
 }
@@ -69,8 +65,5 @@ void handleClientWrite(std::map<int, ClientInfo>& map, int fd)
     else if (!client.body_path.empty())
         sendBodyChunk(map, fd, client);
     else
-    {
-        logClose("Task finished (no body). Closing line for user " + intToString(fd)); //no body to send, just close the line
-        closeClient(fd, map); 
-    }
+        closeClient(fd, map);
 }

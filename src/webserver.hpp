@@ -24,11 +24,11 @@
 
 class Server;
 
-#include "Server.hpp"
-#include "../http/HttpRequest.hpp"
-#include "../http/HttpResponse.hpp"
-#include "../cgi/Session.hpp"
-#include "../cgi/CGI.hpp"
+#include "config/Server.hpp"
+#include "http/HttpRequest.hpp"
+#include "http/HttpResponse.hpp"
+#include "cgi/Session.hpp"
+#include "cgi/CGI.hpp"
 
 
 #define COLOR_RED "\033[1;31m"
@@ -48,7 +48,6 @@ typedef std::map<int, std::vector<Server*> > ListenFdMap;
 class ClientInfo
 {
     public:
-    std::string path;
     HttpRequest req;
     
     std::vector<Server*> candidates;
@@ -58,18 +57,17 @@ class ClientInfo
     size_t        resp_read;
     std::string   headers; 
     std::string   body_path;
-    std::ifstream file;   
-    std::ofstream reqfile;  
+    std::ifstream file;  
 
-    ClientInfo() : selected(NULL), cltime(0), resp_read(0), is_cgi_running(false){}
+    ClientInfo() : selected(NULL), cltime(0), resp_read(0), is_cgi_running(false) {}
     ClientInfo(const ClientInfo& copy)
-    : path(copy.path), req(copy.req), candidates(copy.candidates),
+    :
+        req(copy.req), candidates(copy.candidates),
       selected(copy.selected), cltime(copy.cltime),
       resp_read(copy.resp_read), headers(copy.headers),
       body_path(copy.body_path), is_cgi_running(copy.is_cgi_running) {}
-    ClientInfo& operator=(ClientInfo& copy)
+    ClientInfo& operator=(const ClientInfo& copy)
     {
-        path = copy.path;
         req = copy.req;
         candidates = copy.candidates;
         selected = copy.selected;
@@ -95,7 +93,7 @@ void cleanupAndExit(std::map<int, ClientInfo>& map, int fdepoll, ListenFdMap& li
 void handleClientWrite(std::map<int, ClientInfo>& map, int fd);
 void closeClient(int fd, std::map<int, ClientInfo>& map);
 void handleClientRead(std::map<int, ClientInfo>& map, int fdepoll, int fd, std::map<int, int>& cgiToClient);
-void processCgiEvent(int event_fd, uint32_t event_flags, std::map<int, int>& cgiToClient, std::map<int, ClientInfo>& map, int fdepoll);
 void handleCGITimeout(std::map<int, ClientInfo>::iterator& it, int fdepoll, std::map<int, int>& cgiToClient, std::map<int, ClientInfo>& map);
+void processCgiEvent(int event_fd, uint32_t event_flags, std::map<int, int>& cgiToClient, std::map<int, ClientInfo>& map, int fdepoll);
 
 #endif
